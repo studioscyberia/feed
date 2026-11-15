@@ -1,0 +1,131 @@
+/**
+ * Intenciones (D90, ADR 0025 en versión mínima): lo que la persona pide a su perfil, sin decir
+ * cómo se muestra. La interfaz llama a estas funciones y no a los paquetes del núcleo; así otra
+ * superficie (el teléfono, una orden de terminal) pediría exactamente lo mismo.
+ */
+import type { EditionNode, FragmentNode, IsoDateTime, LearningState, NodeBase, NodeId, QuoteNode, RecipeNode, SedimentItem, SourceNode, Store, Transport, Visibility } from '../contracts';
+import { codec, storedFrom } from '../core/codec';
+import { newNodeId } from '../core/ids';
+import { makeRetain, touch } from '../core/territory';
+import { expireSediment, makeCollector, newSource, readSediment, readSources } from '../collector/collector';
+import { defaultLenses, fold, refKey, territoryOf } from '../feed/fold';
+import { readNodes } from '../publisher/publish';
+import { putFile } from '../stores/memory';
+
+export class InvalidUrlError extends Error {}
+
+/** Acepta solo direcciones http y https. Devuelve la dirección normalizada. */
+export function normalizeFeedUrl(input: string): string {
+  const raw = input.trim();
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`;
+  let u: URL;
+  try {
+    u = new URL(withScheme);
+  } catch {
+    throw new InvalidUrlError('Esa dirección no parece válida.');
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new InvalidUrlError('Solo se aceptan direcciones que empiecen con http o https.');
+  if (!u.hostname.includes('.') && u.hostname !== 'localhost') throw new InvalidUrlError('Esa dirección no parece válida.');
+  return u.href;
+}
+
+export async function addSource(store: Store, url: string, now: IsoDateTime, title?: string): Promise<SourceNode> {
+  const normalized = normalizeFeedUrl(url);
+  const existing = (await readSources(store)).find((s) => s.url === normalized);
+  if (existing) return existing;
+  const source = newSource(newNodeId(), normalized, title, now);
+  const stored = storedFrom(source);
+  await putFile(store, stored.path, codec.serialize(stored));
+  return source;
+}
+
+export async function refresh(store: Store, transport: Transport, now: IsoDateTime, only?: NodeId[]) {
+  const settings = await readDecayDays(store);
+  const report = await makeCollector({ transport }).run(store, { now, budget: { maxRequests: 50, maxMs: 60_000, perHostConcurrency: 1 }, ...(only ? { only } : {}) });
+  report.expired = await expireSediment(store, now, settings);
+  return report;
+}
+
+async function readDecayDays(store: Store): Promise<number> {
+  const raw = await store.read('profile.json');
+  try {
+    return (JSON.parse(new TextDecoder().decode(raw ?? new Uint8Array())) as { decay?: { sedimentDays?: number } }).decay?.sedimentDays ?? 30;
+  } catch {
+    return 30;
+  }
+}
+
+const emptyLearning = (now: IsoDateTime): LearningState => ({ computedAt: now, aspects: {} });
+
+export interface EditionView {
+  edition: EditionNode;
+  items: Map<string, SedimentItem>;
+  sources: Map<NodeId, SourceNode>;
+  territory: Map<NodeId, NodeBase>;
+}
+
+/** Arma una edición con la receta que haya (la primera, sin ninguna "por defecto"). */
+export async function buildEdition(store: Store, seed: string, now: IsoDateTime, seenKeys: ReadonlySet<string> = new Set()): Promise<EditionView> {
+  const nodes = await readNodes(store);
+  const recipeFile = await firstRecipe(store);
+  if (!recipeFile) throw new Error('El perfil no tiene ninguna receta.');
+  const sediment = await readSediment(store);
+  const retainedKeys = new Set(nodes.map((n) => (n.node.provenance?.originalUrl ? n.node.provenance.originalUrl : '')));
+  // Lo ya retenido sale de la edición: ya es territorio.
+  const pool = sediment.filter((i) => !(i.url && retainedKeys.has(i.url)));
+  const stored = nodes.map((n) => storedFrom(n.node));
+  const edition = fold(
+    { sediment: pool, territory: territoryOf(stored), recipe: recipeFile, learning: emptyLearning(now), seen: seenKeys, seed, now },
+    defaultLenses,
+  );
+  const sources = new Map((await readSources(store)).map((s) => [s.id, s]));
+  return { edition, items: new Map(pool.map((i) => [refKey({ layer: 'sediment', key: i.key, source: i.source }), i])), sources, territory: new Map(nodes.map((n) => [n.node.id as NodeId, n.node])) };
+}
+
+async function firstRecipe(store: Store): Promise<RecipeNode | null> {
+  for await (const e of store.list('feed/recipes/')) {
+    const bytes = await store.read(e.path);
+    if (bytes) return codec.parse(e.path, bytes).node as RecipeNode;
+  }
+  return null;
+}
+
+/** Retener: pasa un ítem del sedimento al territorio. Es un gesto de la persona, nunca automático. */
+export async function retainItem(store: Store, item: SedimentItem, now: IsoDateTime, as: 'Fragment' | 'Quote' = 'Fragment'): Promise<FragmentNode | QuoteNode> {
+  const retain = makeRetain(newNodeId);
+  const node = retain(item, as, now);
+  const stored = storedFrom(node);
+  await putFile(store, stored.path, codec.serialize(stored));
+  return node;
+}
+
+export async function listRetained(store: Store): Promise<NodeBase[]> {
+  return (await readNodes(store))
+    .map((n) => n.node)
+    .filter((n) => n.type === 'Fragment' || n.type === 'Quote')
+    .sort((a, b) => (a.created < b.created ? 1 : -1));
+}
+
+/** Cambia la visibilidad de un nodo. Reescribe el archivo conservando los campos que no conoce. */
+export async function setVisibility(store: Store, id: NodeId, visibility: Visibility, now: IsoDateTime): Promise<void> {
+  for (const { path } of await readNodes(store)) {
+    const bytes = await store.read(path);
+    if (!bytes) continue;
+    const stored = codec.parse(path, bytes);
+    if (stored.node.id !== id) continue;
+    const node = touch({ ...stored.node, visibility, updated: now }, now);
+    await putFile(store, path, codec.serialize({ ...stored, node }));
+    return;
+  }
+  throw new Error('No se encontró ese nodo.');
+}
+
+export async function sourceStates(store: Store) {
+  const out: { source: SourceNode; lastError?: string; lastOk?: IsoDateTime }[] = [];
+  for (const s of await readSources(store)) {
+    const raw = await store.read(`feed/state/${s.id.slice('urn:uuid:'.length)}.json`);
+    const st = raw ? (JSON.parse(new TextDecoder().decode(raw)) as { lastError?: { detail: string }; lastOk?: IsoDateTime }) : {};
+    out.push({ source: s, ...(st.lastError ? { lastError: st.lastError.detail } : {}), ...(st.lastOk ? { lastOk: st.lastOk } : {}) });
+  }
+  return out;
+}

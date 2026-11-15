@@ -50,7 +50,7 @@ export async function packBundle(store: Store, now: IsoDateTime): Promise<{ blob
   const zippable: Zippable = {};
   for (const e of entries) {
     const data = await store.read(e.path);
-    if (data) zippable[e.path] = [data, { level: 6, mtime: new Date(0) }];
+    if (data) zippable[e.path] = [data, { level: 6, mtime: new Date(946684800000) }];
   }
   // El hash de la parte resume el contenido: lista ordenada de rutas y huellas.
   const hash = sha256Of(canonicalBytes(entries.map((e) => [e.path, e.etag])));
@@ -61,7 +61,7 @@ export async function packBundle(store: Store, now: IsoDateTime): Promise<{ blob
     created: now,
     parts: [{ kind: 'core', name: 'main', hash, bytes: entries.reduce((n, e) => n + e.size, 0) }],
   };
-  zippable[BUNDLE_HEADER_PATH] = [new TextEncoder().encode(JSON.stringify(header, null, 2)), { level: 6, mtime: new Date(0) }];
+  zippable[BUNDLE_HEADER_PATH] = [new TextEncoder().encode(JSON.stringify(header, null, 2)), { level: 6, mtime: new Date(946684800000) }];
   const zipped = zipSync(zippable);
   return { blob: new Blob([zipped as BlobPart], { type: 'application/zip' }), header, files: entries.length };
 }
