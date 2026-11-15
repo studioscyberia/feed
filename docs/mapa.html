@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>Mapa del ritornelo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+  /* Disposición: una hoja de mapa. Arriba la figura con su panel de lectura; debajo, las leyendas,
+     cada una con su rótulo a la izquierda como en el margen de una carta. */
+  :root {
+    --bg: #eef1ec;
+    --surface: #f8faf6;
+    --fg: #1b2a2d;
+    --muted: #56676a;
+    --line: #c3cdc7;
+    --accent: #2743c9;
+    --accent-soft: #dfe4fb;
+    --mark: #a8690a;
+    --mark-soft: #f4e6c8;
+    --ok: #1f7a4d;
+    --doubt: #a8690a;
+    --no: #b3312b;
+    --display: "Bricolage Grotesque", "Trebuchet MS", "Segoe UI", sans-serif;
+    --body: "Atkinson Hyperlegible", "Segoe UI", Verdana, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #101819; --surface: #172224; --fg: #e2ebe7; --muted: #98aaa9; --line: #2f4043;
+      --accent: #93a8ff; --accent-soft: #1f2b5c; --mark: #e3b250; --mark-soft: #3d2f10;
+      --ok: #6fd3a0; --doubt: #e3b250; --no: #ff8f88; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #101819; --surface: #172224; --fg: #e2ebe7; --muted: #98aaa9; --line: #2f4043;
+    --accent: #93a8ff; --accent-soft: #1f2b5c; --mark: #e3b250; --mark-soft: #3d2f10;
+    --ok: #6fd3a0; --doubt: #e3b250; --no: #ff8f88; color-scheme: dark;
+  }
+
+  body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 16px; line-height: 1.55; }
+  .hoja {
+    max-width: 1080px; margin: 0 auto; padding-block: 28px 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-direction: column; gap: 44px;
+  }
+  h1, h2, h3 { font-family: var(--display); line-height: 1.12; text-wrap: balance; margin: 0; }
+  h1 { font-size: clamp(2rem, 5vw, 3.1rem); font-weight: 700; letter-spacing: -0.02em; }
+  h2 { font-size: 1.45rem; font-weight: 700; }
+  h3 { font-size: 1.05rem; font-weight: 700; }
+  p { margin: 0; max-width: 65ch; }
+  a { color: var(--accent); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .id { font-family: var(--mono); font-size: 0.78em; color: var(--muted); white-space: nowrap; }
+  .rotulo { font-family: var(--mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+
+  /* Cabecera */
+  .cabecera { display: flex; flex-direction: column; gap: 12px; border-bottom: 2px solid var(--fg); padding-bottom: 22px; }
+  .cabecera .entrada { font-size: 1.15rem; }
+
+  /* Sección: rótulo al margen + contenido */
+  .seccion { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 20px 28px; }
+  .seccion > header { display: flex; flex-direction: column; gap: 6px; }
+  .seccion > .cuerpo { min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+  @media (max-width: 760px) { .seccion { grid-template-columns: minmax(0, 1fr); } }
+
+  /* El mapa */
+  .mapa-fila { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  figure { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .lienzo { overflow-x: auto; border: 1px solid var(--line); background: var(--surface); }
+  .lienzo svg { display: block; min-width: 760px; width: 100%; height: auto; color: var(--fg); font-family: var(--body); }
+  figcaption { font-size: 0.9rem; color: var(--muted); max-width: 70ch; }
+  svg .nodo { cursor: pointer; }
+  svg .nodo rect { fill: var(--bg); stroke: currentColor; stroke-width: 1.4; }
+  svg .nodo text { fill: currentColor; font-size: 14px; font-weight: 700; }
+  svg .nodo .num { font-family: var(--mono); font-size: 11px; font-weight: 400; fill: var(--muted); }
+  svg .nodo:hover rect { stroke: var(--accent); }
+  svg .nodo.sel rect { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2.6; }
+  svg .nodo:focus-visible { outline: none; }
+  svg .nodo:focus-visible rect { stroke: var(--accent); stroke-width: 3.4; }
+  svg .casa { fill: none; stroke: var(--mark); stroke-width: 2; }
+  svg .casa-rot { fill: var(--mark); font-size: 13px; font-weight: 700; }
+  svg .flecha { stroke: currentColor; stroke-width: 1.4; fill: none; }
+  svg .etq { fill: var(--muted); font-size: 12px; }
+  svg .punta { fill: currentColor; }
+
+  .panel { border: 1px solid var(--line); border-top: 4px solid var(--accent); background: var(--surface); padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .panel dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px 26px; }
+  .panel dl > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .panel dt { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+  .panel dd { margin: 0; }
+  .panel .pregunta { border-left: 3px solid var(--mark); padding-left: 10px; font-style: italic; }
+  .botones { display: flex; flex-wrap: wrap; gap: 8px; }
+  .botones button {
+    font: inherit; font-size: 0.9rem; color: var(--fg); background: var(--surface); border: 1px solid var(--line);
+    padding: 6px 10px; cursor: pointer; display: inline-flex; gap: 6px; align-items: baseline;
+  }
+  .botones button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); font-weight: 700; }
+
+  /* Tablas */
+  .tabla { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); }
+  th { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); font-weight: 400; }
+  td.fuerte { font-weight: 700; white-space: nowrap; }
+
+  /* Recorrido */
+  ol.recorrido { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px 22px; counter-reset: paso; }
+  ol.recorrido li { counter-increment: paso; display: flex; flex-direction: column; gap: 4px; border-top: 2px solid var(--fg); padding-top: 8px; min-width: 0; }
+  ol.recorrido li::before { content: counter(paso); font-family: var(--mono); font-size: 0.8rem; color: var(--mark); }
+
+  /* Reglas */
+  dl.reglas { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 18px 26px; }
+  dl.reglas div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  dl.reglas dt { font-family: var(--display); font-weight: 700; font-size: 1.05rem; }
+  dl.reglas dd { margin: 0; }
+
+  /* Escala de hitos */
+  .escala { display: flex; width: 100%; border: 1px solid var(--fg); }
+  .escala div { padding: 8px 6px; border-right: 1px solid var(--fg); min-width: 0; font-family: var(--mono); font-size: 0.78rem; overflow: hidden; }
+  .escala div:last-child { border-right: 0; }
+  .escala div:nth-child(odd) { background: var(--surface); }
+  .escala div:nth-child(even) { background: var(--mark-soft); }
+  .escala b { display: block; font-family: var(--display); font-size: 1rem; }
+
+  /* Para analizar */
+  .debate { display: flex; flex-direction: column; gap: 0; }
+  .punto { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 12px 24px; padding: 16px 0; border-top: 1px solid var(--line); }
+  @media (max-width: 760px) { .punto { grid-template-columns: minmax(0, 1fr); } }
+  .punto > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .voto { display: flex; flex-wrap: wrap; gap: 6px; }
+  .voto button { font: inherit; font-size: 0.85rem; background: var(--surface); color: var(--fg); border: 1px solid var(--line); padding: 5px 9px; cursor: pointer; }
+  .voto button[aria-pressed="true"][data-v="si"] { border-color: var(--ok); color: var(--ok); font-weight: 700; box-shadow: inset 0 -3px 0 var(--ok); }
+  .voto button[aria-pressed="true"][data-v="duda"] { border-color: var(--doubt); color: var(--doubt); font-weight: 700; box-shadow: inset 0 -3px 0 var(--doubt); }
+  .voto button[aria-pressed="true"][data-v="no"] { border-color: var(--no); color: var(--no); font-weight: 700; box-shadow: inset 0 -3px 0 var(--no); }
+  textarea { font: inherit; font-size: 0.92rem; color: var(--fg); background: var(--surface); border: 1px solid var(--line); padding: 8px; width: 100%; min-height: 64px; resize: vertical; box-sizing: border-box; }
+  .acciones { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .acciones button { font: inherit; background: var(--accent); color: var(--bg); border: 0; padding: 9px 14px; cursor: pointer; font-weight: 700; }
+  .aviso { font-size: 0.88rem; color: var(--muted); }
+  #volcado { min-height: 180px; font-family: var(--mono); font-size: 0.8rem; }
+  footer { border-top: 2px solid var(--fg); padding-top: 14px; font-size: 0.88rem; color: var(--muted); }
+</style>
+
+</head>
+<body>
+<div class="hoja">
+
+  <div class="cabecera">
+    <span class="rotulo">Nombre en clave rz · estado del diseño al 12 de noviembre de 2026 · aún sin código</span>
+    <h1>Mapa del ritornelo</h1>
+    <p class="entrada">Una herramienta para que cualquier persona tenga su espacio propio en internet y se encuentre con los espacios de otros, sin que nadie esté en el centro. Cada quien lleva su casa consigo, en una carpeta, y decide por dónde se abre.</p>
+    <p>Un <strong>ritornelo</strong> es la cancioncilla con que alguien se orienta en el caos, marca un territorio y después lo abre hacia afuera. La idea viene de <em>Mil mesetas</em>, de Deleuze y Guattari.</p>
+  </div>
+
+  <section class="seccion" aria-labelledby="t-mapa">
+    <header>
+      <span class="rotulo">Hoja 1</span>
+      <h2 id="t-mapa">Las diez piezas</h2>
+    </header>
+    <div class="cuerpo">
+      <p>Toca una pieza del mapa, o un botón de abajo, para leer qué es, cómo está hecha y qué conviene preguntarse sobre ella.</p>
+      <div class="mapa-fila">
+        <figure>
+          <div class="lienzo">
+            <svg viewBox="0 0 960 556" role="img" aria-label="Mapa de las diez piezas: la marca da el primer diseño al mundo; la llave abre la puerta, y la puerta entra a la casa portátil, que contiene el feed, el territorio y el mundo; del mundo sale lo público por la membrana hacia los pasos, que conectan con otros mundos y la web; de ahí vuelven fuentes al feed; la casa tiene copias en el resguardo.">
+              <defs>
+                <marker id="punta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+                  <path class="punta" d="M0,0 L10,5 L0,10 z"></path>
+                </marker>
+              </defs>
+
+              <rect class="casa" x="390" y="30" width="270" height="400" fill="none"></rect>
+              <text class="casa-rot" x="404" y="54">2 · Casa portátil</text>
+
+              <line class="flecha" x1="150" y1="78" x2="418" y2="100" marker-end="url(#punta)"></line>
+              <text class="etq" x="284" y="76" text-anchor="middle">da el primer diseño</text>
+
+              <line class="flecha" x1="150" y1="260" x2="208" y2="260" marker-end="url(#punta)"></line>
+              <text class="etq" x="180" y="251" text-anchor="middle">abre</text>
+
+              <line class="flecha" x1="320" y1="260" x2="388" y2="260" marker-end="url(#punta)"></line>
+              <text class="etq" x="354" y="251" text-anchor="middle">entra</text>
+
+              <line class="flecha" x1="525" y1="315" x2="525" y2="261" marker-end="url(#punta)"></line>
+              <text class="etq" x="535" y="292">retienes</text>
+
+              <line class="flecha" x1="525" y1="195" x2="525" y2="141" marker-end="url(#punta)"></line>
+              <text class="etq" x="535" y="172">eliges mostrar</text>
+
+              <line class="flecha" x1="630" y1="107" x2="698" y2="107" marker-end="url(#punta)"></line>
+              <text class="etq" x="664" y="98" text-anchor="middle">lo público</text>
+
+              <line class="flecha" x1="800" y1="107" x2="828" y2="107" marker-end="url(#punta)"></line>
+
+              <line class="flecha" x1="885" y1="137" x2="885" y2="298" marker-start="url(#punta)" marker-end="url(#punta)"></line>
+              <text class="etq" x="875" y="214" text-anchor="end">seguir · sobres · anillos</text>
+
+              <line class="flecha" x1="790" y1="347" x2="632" y2="347" marker-end="url(#punta)"></line>
+              <text class="etq" x="711" y="338" text-anchor="middle">fuentes</text>
+
+              <line class="flecha" x1="525" y1="430" x2="525" y2="478" marker-end="url(#punta)"></line>
+              <text class="etq" x="535" y="459">copias</text>
+
+              <g class="nodo" data-id="marca" tabindex="0" role="button" aria-label="1, Marca">
+                <rect x="30" y="50" width="120" height="56" fill="none"></rect>
+                <text class="num" x="40" y="68">1</text><text x="90" y="86" text-anchor="middle">Marca</text>
+              </g>
+              <g class="nodo" data-id="llave" tabindex="0" role="button" aria-label="3, Llave">
+                <rect x="30" y="232" width="120" height="56" fill="none"></rect>
+                <text class="num" x="40" y="250">3</text><text x="90" y="268" text-anchor="middle">Llave</text>
+              </g>
+              <g class="nodo" data-id="puerta" tabindex="0" role="button" aria-label="4, Puerta">
+                <rect x="210" y="232" width="110" height="56" fill="none"></rect>
+                <text class="num" x="220" y="250">4</text><text x="265" y="268" text-anchor="middle">Puerta</text>
+              </g>
+              <g class="nodo" data-id="casa" tabindex="0" role="button" aria-label="2, Casa portátil">
+                <rect x="550" y="38" width="100" height="26" fill="none"></rect>
+                <text x="600" y="56" text-anchor="middle" style="font-size:12px">ver la casa</text>
+              </g>
+              <g class="nodo" data-id="mundo" tabindex="0" role="button" aria-label="7, Mundo">
+                <rect x="420" y="75" width="210" height="64" fill="none"></rect>
+                <text class="num" x="430" y="93">7</text><text x="525" y="114" text-anchor="middle">Mundo</text>
+              </g>
+              <g class="nodo" data-id="territorio" tabindex="0" role="button" aria-label="5, Territorio">
+                <rect x="420" y="195" width="210" height="64" fill="none"></rect>
+                <text class="num" x="430" y="213">5</text><text x="525" y="234" text-anchor="middle">Territorio</text>
+              </g>
+              <g class="nodo" data-id="feed" tabindex="0" role="button" aria-label="6, Feed">
+                <rect x="420" y="315" width="210" height="64" fill="none"></rect>
+                <text class="num" x="430" y="333">6</text><text x="525" y="354" text-anchor="middle">Feed</text>
+              </g>
+              <g class="nodo" data-id="membrana" tabindex="0" role="button" aria-label="8, Membrana">
+                <rect x="700" y="79" width="100" height="56" fill="none" stroke-dasharray="6 4"></rect>
+                <text class="num" x="710" y="97">8</text><text x="750" y="115" text-anchor="middle">Membrana</text>
+              </g>
+              <g class="nodo" data-id="pasos" tabindex="0" role="button" aria-label="9, Pasos">
+                <rect x="830" y="79" width="110" height="56" fill="none"></rect>
+                <text class="num" x="840" y="97">9</text><text x="885" y="115" text-anchor="middle">Pasos</text>
+              </g>
+              <g class="nodo" data-id="resguardo" tabindex="0" role="button" aria-label="10, Resguardo">
+                <rect x="460" y="480" width="130" height="56" fill="none"></rect>
+                <text class="num" x="470" y="498">10</text><text x="525" y="516" text-anchor="middle">Resguardo</text>
+              </g>
+
+              <rect x="792" y="300" width="150" height="70" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 4"></rect>
+              <text x="867" y="330" text-anchor="middle" style="font-size:13px" fill="currentColor">Otros mundos</text>
+              <text x="867" y="350" text-anchor="middle" style="font-size:13px" fill="currentColor">y la web</text>
+            </svg>
+          </div>
+          <figcaption>Lo que está dentro del recuadro ocre viaja contigo en una carpeta. Lo que está fuera son las formas de entrar, de salir y de no perderlo. La línea punteada de la membrana indica que deja pasar solo lo que tú decides.</figcaption>
+        </figure>
+
+        <div class="panel" id="panel" aria-live="polite"></div>
+      </div>
+      <div class="botones" id="botones" role="group" aria-label="Elegir una pieza"></div>
+    </div>
+  </section>
+
+  <section class="seccion" aria-labelledby="t-uso">
+    <header>
+      <span class="rotulo">Hoja 2</span>
+      <h2 id="t-uso">Cómo lo vive una persona</h2>
+    </header>
+    <div class="cuerpo">
+      <ol class="recorrido">
+        <li><h3>Consigue la puerta</h3><p>Un archivo, una app o una página. Sin crear ninguna cuenta.</p></li>
+        <li><h3>Pone su marca</h3><p>Un color, una frase o una imagen. De ahí nace el primer diseño de su mundo. También puede crearlo conversando con la IA que ya usa.</p></li>
+        <li><h3>Trae y escribe</h3><p>Agrega fuentes, importa lo que ya tenía, comparte cosas desde el teléfono y escribe lo suyo.</p></li>
+        <li><h3>Lee con criterio propio</h3><p>Elige con qué lentes mirar lo que llega. Cada cosa dice por qué apareció. Lo que retiene pasa a su territorio.</p></li>
+        <li><h3>Abre su mundo</h3><p>Decide qué es público, mira cómo lo verán y lo publica arrastrando una carpeta a un hosting gratuito.</p></li>
+        <li><h3>Se encuentra con otros</h3><p>Sigue otros mundos, responde con enlaces y sobres, descubre vecinos y, si quiere, entra a una posada.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="seccion" aria-labelledby="t-pasos">
+    <header>
+      <span class="rotulo">Hoja 3</span>
+      <h2 id="t-pasos">Cómo se conectan los mundos</h2>
+    </header>
+    <div class="cuerpo">
+      <p>No hay una red central. Hay una escalera de pasos, del más simple al más rico. Cada uno funciona sin el siguiente.</p>
+      <div class="tabla">
+        <table>
+          <thead><tr><th>Paso</th><th>Qué permite</th><th>Qué necesita</th><th>Cuándo</th></tr></thead>
+          <tbody>
+            <tr><td class="fuerte">Ser leído</td><td>Cualquiera sigue tu mundo con un lector de feeds</td><td>Publicar</td><td class="id">M0</td></tr>
+            <tr><td class="fuerte">Enlazar</td><td>Respondes a algo ajeno con un enlace con sentido: "me ayudó a comprender"</td><td>Un enlace público</td><td class="id">M2</td></tr>
+            <tr><td class="fuerte">Seguir</td><td>Tu feed trae otros mundos y cualquier blog</td><td>Una dirección</td><td class="id">M3</td></tr>
+            <tr><td class="fuerte">Sobres</td><td>Envías una respuesta firmada por el canal que ya usas con esa persona</td><td>Un archivo o un enlace</td><td class="id">M3</td></tr>
+            <tr><td class="fuerte">Huéspedes</td><td>Alguien te deja una marca y tú decides si la publicas</td><td>Sobres</td><td class="id">M3</td></tr>
+            <tr><td class="fuerte">Vecindarios</td><td>Descubres mundos por los que siguen tus vecinos, sin directorio</td><td>Seguir dos o más mundos</td><td class="id">M4</td></tr>
+            <tr><td class="fuerte">Anillos y posadas</td><td>Listas compartidas de mundos; en una posada, alguien además los aloja</td><td>Alguien que la cuide</td><td class="id">M4</td></tr>
+            <tr><td class="fuerte">Convergencias</td><td>Ves lo que citan varios de tus vecinos</td><td>Seguir dos o más mundos</td><td class="id">M4</td></tr>
+            <tr><td class="fuerte">Avisos, mensajes, grupos</td><td>Lo que exige servidores de relevo</td><td>La fase de red</td><td class="id">después</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="seccion" aria-labelledby="t-reglas">
+    <header>
+      <span class="rotulo">Hoja 4</span>
+      <h2 id="t-reglas">Las reglas del juego</h2>
+    </header>
+    <div class="cuerpo">
+      <p>Lo que hace distinta a esta herramienta no es una función: son siete reglas que ninguna pieza puede romper.</p>
+      <dl class="reglas">
+        <div><dt>Nadie en el centro</dt><dd>No hay servidor del proyecto ni cuentas. La red son las casas de cada persona. <span class="id">D04 · D85</span></dd></div>
+        <div><dt>Solo tú actúas</dt><dd>Publicar, firmar o enviar exige tu frase. Ningún servidor ni IA tiene tu llave. <span class="id">D62</span></dd></div>
+        <div><dt>Se ve por qué</dt><dd>Cada cosa del feed dice qué lente la trajo, y cada ajuste muestra antes sus consecuencias. <span class="id">D35 · D39</span></dd></div>
+        <div><dt>Se olvida</dt><dd>Lo recolectado caduca. Lo guardado vuelve a aparecer o pasa a un archivo frío. <span class="id">D60 · D74</span></dd></div>
+        <div><dt>Sin contadores</dt><dd>Ni "me gusta", ni seguidores a la vista, ni rachas, ni notificaciones por defecto. <span class="id">D51 · D38</span></dd></div>
+        <div><dt>Te puedes ir</dt><dd>Todo son archivos legibles. Incluso lo cifrado se abre con herramientas ajenas a esta app. <span class="id">D20 · D95</span></dd></div>
+        <div><dt>La IA propone</dt><dd>Ayuda a crear y a conectar; no escribe sola ni describe a las personas. <span class="id">D47 · D48</span></dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="seccion" aria-labelledby="t-camino">
+    <header>
+      <span class="rotulo">Hoja 5</span>
+      <h2 id="t-camino">El camino de construcción</h2>
+    </header>
+    <div class="cuerpo">
+      <p>Cien tareas para la versión 1.0, en cinco hitos. El ancho de cada tramo es su número de tareas. Las construyen agentes de IA en paralelo; el dueño del proyecto decide, escribe una pieza pequeña en cada tarea y usa cada hito de verdad.</p>
+      <div class="escala" role="img" aria-label="Escala de hitos: M0 con 26 tareas, M1 con 29, M2 con 16, M3 con 17 y M4 con 12.">
+        <div style="flex: 26"><b>M0</b>26</div>
+        <div style="flex: 29"><b>M1</b>29</div>
+        <div style="flex: 16"><b>M2</b>16</div>
+        <div style="flex: 17"><b>M3</b>17</div>
+        <div style="flex: 12"><b>M4</b>12</div>
+      </div>
+      <div class="tabla">
+        <table>
+          <thead><tr><th>Hito</th><th>Qué entrega</th><th>Quién puede usarla al cerrar</th></tr></thead>
+          <tbody>
+            <tr><td class="fuerte">M0 · Esqueleto</td><td>El recorrido más delgado: crear un perfil, una fuente, leer, retener, guardar la maleta y publicar una página. El kit para crear tu mundo con tu IA</td><td>Nadie todavía</td></tr>
+            <tr><td class="fuerte">M1 · Lector</td><td>Fuentes reales, escribir, compartir desde el teléfono, copias de resguardo</td><td>Su dueño (alfa)</td></tr>
+            <tr><td class="fuerte">M2 · Lentes</td><td>"Más / menos" sobre un aspecto, recetas, el porqué de cada cosa, vista previa, enlazar</td><td>Pocas personas invitadas</td></tr>
+            <tr><td class="fuerte">M3 · Mundo</td><td>Plantillas con perillas, editor, bitácora, publicar, seguir otros mundos, sobres</td><td>Cualquiera (beta), tras una revisión externa de seguridad</td></tr>
+            <tr><td class="fuerte">M4 · Exploración</td><td>Deriva, mapa, vecindarios, anillos y posadas</td><td>Cualquiera (1.0)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="aviso">Después de la 1.0: la IA dentro de la app y los plugins (1.1), la red con avisos y mensajes, app de escritorio y móvil, y quizá gafas.</p>
+    </div>
+  </section>
+
+  <section class="seccion" aria-labelledby="t-analizar">
+    <header>
+      <span class="rotulo">Hoja 6</span>
+      <h2 id="t-analizar">Para analizar juntos</h2>
+    </header>
+    <div class="cuerpo">
+      <p>Nueve puntos donde la propuesta es más frágil o más discutible. Marca tu impresión y anota. Tus notas se guardan solo en este navegador: cópialas antes de cambiar de aparato.</p>
+      <div class="debate" id="debate"></div>
+      <div class="acciones">
+        <button type="button" id="copiar">Copiar mis notas</button>
+        <span class="aviso" id="estado-copia" role="status"></span>
+      </div>
+      <textarea id="volcado" hidden aria-label="Tus notas, listas para copiar" readonly></textarea>
+    </div>
+  </section>
+
+  <section class="seccion" aria-labelledby="t-docs">
+    <header>
+      <span class="rotulo">Hoja 7</span>
+      <h2 id="t-docs">Dónde está cada cosa</h2>
+    </header>
+    <div class="cuerpo">
+      <div class="tabla">
+        <table>
+          <thead><tr><th>Si quieres saber…</th><th>Documento, dentro de <span class="id">docs/</span></th></tr></thead>
+          <tbody>
+            <tr><td>Qué es y cómo se vive</td><td class="id">vision.md</td></tr>
+            <tr><td>La filosofía y sus cuatro pruebas</td><td class="id">principios.md</td></tr>
+            <tr><td>Qué está decidido (101 decisiones)</td><td class="id">decisiones.md</td></tr>
+            <tr><td>Qué estaba mal en la primera versión del diseño</td><td class="id">evaluacion.md</td></tr>
+            <tr><td>Qué alternativas se consideraron</td><td class="id">propuestas.md · consolidacion.md</td></tr>
+            <tr><td>Cómo está hecho por dentro</td><td class="id">arquitectura/</td></tr>
+            <tr><td>Cómo se construye y en qué orden</td><td class="id">ingenieria.md · plan/</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <footer>Mapa hecho a partir de los documentos del proyecto. Los códigos como <span class="id">D62</span> son decisiones registradas; <span class="id">M0</span> a <span class="id">M4</span> son los hitos del plan.</footer>
+</div>
+
+<script>
+(function () {
+  var PIEZAS = [
+    { id: 'marca', n: 1, nombre: 'Marca',
+      llano: 'Lo primero que pones: un color, una frase o una imagen.',
+      dentro: 'Una función convierte la marca en paleta, tipografía y título. Es un punto de partida que se puede cambiar.',
+      ritornelo: 'El centro frágil en medio del caos.',
+      ids: 'D44 · D77', cuando: 'M0 con un color; completo en M3',
+      pregunta: '¿Empezar por una marca, y no por un formulario de perfil, cambia de verdad cómo te presentas?' },
+    { id: 'casa', n: 2, nombre: 'Casa portátil',
+      llano: 'Tu carpeta: todo lo tuyo en un lugar que llevas contigo, en una USB o en tu nube.',
+      dentro: 'Una carpeta de archivos legibles. Empacada se llama maleta: un archivo pequeño con lo que cambia y paquetes de fotos que solo se añaden.',
+      ritornelo: 'La casa: el círculo que protege una obra por hacer.',
+      ids: 'D62 · D98', cuando: 'M0',
+      pregunta: '¿Llevarías tu espacio en una carpeta, o esperas que "esté en internet" sin pensar dónde?' },
+    { id: 'llave', n: 3, nombre: 'Llave',
+      llano: 'Tu frase, y una hoja de rescate impresa guardada aparte.',
+      dentro: 'Una semilla de 24 palabras, cifrada dentro de la casa con tu frase. La IA nunca la crea ni la ve.',
+      ritornelo: 'Quién puede actuar desde la casa.',
+      ids: 'D65 · D95 · D97', cuando: 'M0',
+      pregunta: '¿Es llevadero para alguien corriente cuidar una frase y una hoja de papel?' },
+    { id: 'puerta', n: 4, nombre: 'Puerta',
+      llano: 'El programa con que entras: un archivo, una app o una página.',
+      dentro: 'La app no guarda nada tuyo y no se actualiza sola. Hay cuatro puertas; dos son todavía prototipos.',
+      ritornelo: 'Cómo se entra a la casa.',
+      ids: 'D63 · D85', cuando: 'Web propia en M1; archivo único y app, por prototipo',
+      pregunta: '¿Cuál de las cuatro puertas usarías tú? ¿Y alguien que no programa?' },
+    { id: 'territorio', n: 5, nombre: 'Territorio',
+      llano: 'Lo que guardas, citas, escribes y enlazas.',
+      dentro: 'Un archivo por cosa, unidos por enlaces con sentido ("contradice", "me ayudó a comprender"). Lo que no tocas pasa a un archivo frío.',
+      ritornelo: 'Curar es hacer territorio.',
+      ids: 'D21 · D60 · D74 · D91', cuando: 'M0; escribir en M1; enlazar en M2',
+      pregunta: '¿Que las cosas caduquen si no las tocas es un alivio o una pérdida?' },
+    { id: 'feed', n: 6, nombre: 'Feed',
+      llano: 'Lo que llega de afuera y cómo eliges mirarlo.',
+      dentro: 'Fuentes que tú agregas. Lo recolectado caduca a los 30 días. Lo ordenan lentes que tú combinas en recetas, y cada cosa dice por qué apareció.',
+      ritornelo: 'La apertura que la persona traza.',
+      ids: 'D31 · D58 · D69', cuando: 'M0 con una lente; el resto en M1 y M2',
+      pregunta: '¿Elegirías tú las lentes, o preferirías que algo decidiera por ti?' },
+    { id: 'mundo', n: 7, nombre: 'Mundo',
+      llano: 'Tu página: lo que otros ven de ti.',
+      dentro: 'HTML, CSS y JavaScript en una caja aislada que solo ve lo público. Se hace con plantillas con perillas, con código o con tu IA, y guarda su bitácora.',
+      ritornelo: 'La casa visible y su estilo.',
+      ids: 'D41 · D64 · D86 · D92', cuando: 'Página simple en M0; completo en M3',
+      pregunta: '¿Basta con plantillas ajustables para que alguien sienta la página como suya?' },
+    { id: 'membrana', n: 8, nombre: 'Membrana',
+      llano: 'Qué es privado, qué es público y con qué cara lo muestras.',
+      dentro: 'Cada cosa es privada o pública. Puedes tener varias facetas. En lo público, una cita es un fragmento con su autor y su enlace, nunca la copia entera.',
+      ritornelo: 'La distancia crítica.',
+      ids: 'D25 · D45 · D78', cuando: 'M0 privado y público; facetas en M3',
+      pregunta: '¿Tener varias facetas separadas es útil, o complica?' },
+    { id: 'pasos', n: 9, nombre: 'Pasos',
+      llano: 'Cómo te encuentras con otros mundos.',
+      dentro: 'Una escalera: ser leído, enlazar, seguir, sobres, huéspedes, vecindarios, anillos y posadas. Sin red central; ver la hoja 3.',
+      ritornelo: 'El paso a otros territorios y al cosmos.',
+      ids: 'D68 · D87 · D88 · D89', cuando: 'De M0 a M4',
+      pregunta: '¿Se siente como interactuar, sin avisos ni mensajes instantáneos?' },
+    { id: 'resguardo', n: 10, nombre: 'Resguardo',
+      llano: 'Las copias que te protegen de perderlo todo.',
+      dentro: 'Espejos en una carpeta, en GitHub o en una maleta cifrada. Un indicador muestra siempre qué no está resguardado.',
+      ritornelo: 'Refugio y éxodo.',
+      ids: 'D59 · D95', cuando: 'M1',
+      pregunta: '¿Confiarías tus cosas a algo donde las copias dependen de ti?' }
+  ];
+
+  var DEBATE = [
+    { id: 'p1', t: '¿Lo usaría alguien que no programa?', d: 'Es el criterio central. Pero hasta el segundo hito solo lo usa su dueño, y las puertas más cómodas (archivo único, app instalable) son todavía prototipos.', ids: 'D84 · D85' },
+    { id: 'p2', t: '¿Basta con leer, enlazar y enviar sobres?', d: 'En la 1.0 no hay avisos ni mensajes. La conversación viaja por los canales que la gente ya usa. Puede sentirse lento, o puede ser justo lo que falta.', ids: 'D68 · D88' },
+    { id: 'p3', t: '¿Quién cuida una posada, y qué asume?', d: 'Quien aloja mundos de otros carga con una responsabilidad legal que el proyecto aún no ha resuelto.', ids: 'D87 · D54 abierta' },
+    { id: 'p4', t: '¿La llave es llevadera?', d: 'Una frase, 24 palabras y una hoja impresa. Si se pierden las dos, se pierde la identidad, aunque no los archivos.', ids: 'D65 · D97' },
+    { id: 'p5', t: '¿Sin IA dentro de la app en la 1.0?', d: 'La persona usa su propia IA fuera, con un kit. Es más abierto y más barato, pero hay un paso de copiar y pegar.', ids: 'D86 · D101' },
+    { id: 'p6', t: '¿Traer contenido es demasiado trabajo?', d: 'Una página web no puede leer la mayoría de fuentes por sí sola. Hace falta una extensión, una orden de terminal o una tarea programada.', ids: 'D58' },
+    { id: 'p7', t: '¿Quién paga la revisión de seguridad?', d: 'Sin una revisión externa no hay beta pública. No hay financiación asegurada.', ids: 'D94' },
+    { id: 'p8', t: '¿Cien tareas son alcanzables?', d: 'Las construyen agentes en paralelo, pero el ritmo lo marca una sola persona. El primer hito creció de 19 a 26 tareas.', ids: 'plan' },
+    { id: 'p9', t: '¿Las palabras ayudan o estorban?', d: 'Ritornelo, sedimento, humus, lentes. La interfaz usará palabras llanas; el vocabulario del proyecto queda como segunda capa.', ids: 'D99' }
+  ];
+
+  function el(tag, attrs, text) {
+    var e = document.createElement(tag);
+    if (attrs) for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function guardar(clave, valor) { try { localStorage.setItem(clave, valor); } catch (e) {} }
+  function leer(clave) { try { return localStorage.getItem(clave); } catch (e) { return null; } }
+
+  // ── Mapa ──
+  var panel = document.getElementById('panel');
+  var botones = document.getElementById('botones');
+  var nodos = document.querySelectorAll('svg .nodo');
+
+  function fila(dl, titulo, texto, clase) {
+    var par = el('div');
+    par.appendChild(el('dt', null, titulo));
+    par.appendChild(el('dd', clase ? { 'class': clase } : null, texto));
+    dl.appendChild(par);
+  }
+
+  function elegir(id) {
+    var p = null;
+    for (var i = 0; i < PIEZAS.length; i++) if (PIEZAS[i].id === id) p = PIEZAS[i];
+    if (!p) return;
+    panel.textContent = '';
+    panel.appendChild(el('span', { 'class': 'rotulo' }, 'Pieza ' + p.n + ' de 10'));
+    panel.appendChild(el('h3', null, p.nombre));
+    var dl = el('dl');
+    fila(dl, 'En palabras llanas', p.llano);
+    fila(dl, 'Por dentro', p.dentro);
+    fila(dl, 'En el ritornelo', p.ritornelo);
+    fila(dl, 'Cuándo llega', p.cuando);
+    fila(dl, 'Decisiones', p.ids, 'id');
+    fila(dl, 'Para analizar', p.pregunta, 'pregunta');
+    panel.appendChild(dl);
+    for (var j = 0; j < nodos.length; j++) nodos[j].classList.toggle('sel', nodos[j].getAttribute('data-id') === id);
+    var bs = botones.querySelectorAll('button');
+    for (var k = 0; k < bs.length; k++) bs[k].setAttribute('aria-pressed', bs[k].getAttribute('data-id') === id ? 'true' : 'false');
+    guardar('rz-mapa-pieza', id);
+  }
+
+  PIEZAS.forEach(function (p) {
+    var b = el('button', { type: 'button', 'data-id': p.id, id: 'btn-' + p.id, 'aria-pressed': 'false' });
+    b.appendChild(el('span', { 'class': 'id' }, String(p.n)));
+    b.appendChild(document.createTextNode(p.nombre));
+    b.addEventListener('click', function () { elegir(p.id); });
+    botones.appendChild(b);
+  });
+  for (var i = 0; i < nodos.length; i++) {
+    (function (g) {
+      var id = g.getAttribute('data-id');
+      g.addEventListener('click', function () { elegir(id); });
+      g.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); elegir(id); }
+      });
+    })(nodos[i]);
+  }
+  elegir(leer('rz-mapa-pieza') || 'casa');
+
+  // ── Para analizar ──
+  var debate = document.getElementById('debate');
+  var VOTOS = [['si', 'Me convence'], ['duda', 'Tengo dudas'], ['no', 'No me convence']];
+
+  DEBATE.forEach(function (q) {
+    var caja = el('div', { 'class': 'punto' });
+    var izq = el('div');
+    izq.appendChild(el('h3', null, q.t));
+    izq.appendChild(el('p', null, q.d));
+    izq.appendChild(el('span', { 'class': 'id' }, q.ids));
+    var der = el('div');
+    var voto = el('div', { 'class': 'voto', role: 'group', 'aria-label': 'Tu impresión sobre: ' + q.t });
+    var actual = leer('rz-mapa-voto-' + q.id);
+    VOTOS.forEach(function (v) {
+      var b = el('button', { type: 'button', 'data-v': v[0], id: 'voto-' + q.id + '-' + v[0], 'aria-pressed': actual === v[0] ? 'true' : 'false' }, v[1]);
+      b.addEventListener('click', function () {
+        var ya = b.getAttribute('aria-pressed') === 'true';
+        var hermanos = voto.querySelectorAll('button');
+        for (var i = 0; i < hermanos.length; i++) hermanos[i].setAttribute('aria-pressed', 'false');
+        if (!ya) b.setAttribute('aria-pressed', 'true');
+        guardar('rz-mapa-voto-' + q.id, ya ? '' : v[0]);
+      });
+      voto.appendChild(b);
+    });
+    var ta = el('textarea', { id: 'nota-' + q.id, 'aria-label': 'Tus notas sobre: ' + q.t, placeholder: 'Tus notas' });
+    ta.value = leer('rz-mapa-nota-' + q.id) || '';
+    ta.addEventListener('input', function () { guardar('rz-mapa-nota-' + q.id, ta.value); });
+    der.appendChild(voto);
+    der.appendChild(ta);
+    caja.appendChild(izq);
+    caja.appendChild(der);
+    debate.appendChild(caja);
+  });
+
+  function resumen() {
+    var nombres = { si: 'Me convence', duda: 'Tengo dudas', no: 'No me convence' };
+    var lineas = ['Notas sobre el mapa del ritornelo', ''];
+    DEBATE.forEach(function (q) {
+      var pulsado = document.querySelector('#debate button[id^="voto-' + q.id + '-"][aria-pressed="true"]');
+      var nota = document.getElementById('nota-' + q.id).value.trim();
+      lineas.push('· ' + q.t + ' (' + q.ids + ')');
+      lineas.push('  Impresión: ' + (pulsado ? nombres[pulsado.getAttribute('data-v')] : 'sin marcar'));
+      if (nota) lineas.push('  Notas: ' + nota);
+      lineas.push('');
+    });
+    return lineas.join('\n');
+  }
+
+  var estado = document.getElementById('estado-copia');
+  var volcado = document.getElementById('volcado');
+  document.getElementById('copiar').addEventListener('click', function () {
+    var texto = resumen();
+    function aMano() {
+      volcado.hidden = false;
+      volcado.value = texto;
+      volcado.focus();
+      volcado.select();
+      estado.textContent = 'No se pudo copiar solo. El texto está seleccionado abajo: cópialo a mano.';
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(texto).then(function () { estado.textContent = 'Copiado.'; }, aMano);
+    } else {
+      aMano();
+    }
+  });
+})();
+</script>
+</body>
+</html>
