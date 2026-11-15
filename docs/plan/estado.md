@@ -2,7 +2,46 @@
 
 Dónde va el trabajo de `../prompt-plan-fable.md` y qué sigue. Las notas de cada tarea de construcción van en `estado/<id>.md`.
 
-Última actualización: 2026-11-12.
+Última actualización: 2026-11-15.
+
+## Construcción del recorrido mínimo (15 de noviembre de 2026)
+
+Un solo constructor (Claude) levantó **solo el recorrido**: crear un perfil desde un color → agregar una fuente RSS → ver una edición con su porqué → retener → cerrar guardando la maleta `.mundo` → reabrirla → marcar algo como público → descargar la carpeta pública. Todo lo demás de M0 quedó fuera. Las elecciones propias están en `../decisiones-provisionales.md` (P01–P32) y las piezas del usuario en `../aprendizaje/pendientes.md` (12, con `pnpm check:pending`).
+
+| Ficha de M0 | Estado |
+|---|---|
+| M0-C1 andamiaje | **Parcial**: un solo paquete, `pnpm verify` (tipos + pruebas + construcción) y `pnpm check:pending`. Sin lint de fronteras, CI, licencias, deps ni tamaño (P01, P04) |
+| M0-C2 contratos | **Parcial**: movidos a `src/contracts/` y compilan; sin Zod, JSON Schema ni dorados (P02) |
+| M0-C3 banco de pruebas | **Parcial**: almacén en memoria con pruebas de conformidad, transporte de mentira (`src/testkit.ts`) |
+| M0-C4 datos de fábrica | **Mínimo**: una receta de fábrica; sin vocabulario ni plantillas ni fuentes del afuera |
+| M0-N1 codec | Hecho (sin vectores oficiales de JCS; ver P06) |
+| M0-N2 retener | Hecho; migraciones **no** (solo existe la versión 1) |
+| M0-S2 OPFS | **No** (P23) |
+| M0-S4 maleta | Hecho en versión mínima (P24, P25) |
+| M0-I1, M0-I2 identidad y llavero | Hecho (vectores BIP-39 y `did:key` probados; age con la biblioteca fijada) |
+| M0-I3 hoja de rescate | **No** |
+| M0-F1 plegar | Hecho |
+| M0-R1 conector y recolector | Hecho (RSS, Atom, JSON Feed; sin transporte `direct`, P18) |
+| M0-X1 índice | **No** (P32) |
+| M0-P1 publicador | Hecho en versión mínima: página sin JavaScript, datos firmados, `mundo.json`, `identity.json`, Atom y JSON Feed |
+| M0-A1…A4 app | Hecho (puerta, feed, territorio, publicar) a 360 px y escritorio; sin *service worker* |
+| M0-U1, U2, K1, K2, SF1, SG1 | **No** (solo `src/profile/operations.ts` como intenciones mínimas) |
+| M0-V1 verificación | **Parcial**: el recorrido pasa en Vitest y se hizo a mano en el navegador. Sin pruebas de principios, lector de pantalla, cinco personas ni revisión de contratos |
+
+### Qué sigue (propuesta, el usuario decide)
+
+1. Probar con una fuente tuya real y anotar qué estorba.
+2. Persistencia en el navegador (OPFS) para no perder lo no guardado (P23).
+3. Reescribir las 12 piezas tuyas.
+4. Cerrar M0 de verdad: K2 completo antes de abrir maletas ajenas, hoja de rescate, pruebas de principios y accesibilidad con herramienta.
+
+### Revisión de contratos (lo que estorbó)
+
+- `Retain` no recibe un identificador; hace falta inyectarlo (P08).
+- `Zone` no dice si es pública (P10).
+- `Session` obliga a `outbound`, `rescueSheet` y `sync`, que M0 no necesita (P26).
+- `BundleHeader` supone partes `core` + `media` y maleta sellada; M0 usa una parte sin sellar (P24).
+- Firmar la vista pública y no el nodo completo (P09) no está escrito en `mundo.ts`.
 
 ## El encargo a Fable está terminado, salvo el paso 0
 

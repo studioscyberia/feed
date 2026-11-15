@@ -11,7 +11,8 @@
     "serve": "node server/serve.mjs",
     "typecheck": "tsc --noEmit && svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
-    "verify": "pnpm typecheck && pnpm test"
+    "check:pending": "node tools/check-pending.mjs",
+    "verify": "pnpm typecheck && pnpm test && pnpm build"
   },
   "dependencies": {
     "@noble/curves": "^2.4.0",
@@ -27,8 +28,11 @@
     "@types/node": "^26.6.6",
     "svelte": "^5.57.3",
     "svelte-check": "^4.7.8",
-    "typescript": "^7.0.2",
+    "typescript": "^6.0.3",
     "vite": "^8.3.8",
     "vitest": "^5.1.0"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

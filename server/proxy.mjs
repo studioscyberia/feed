@@ -51,16 +51,23 @@ export async function fetchHandler(req, res) {
     const upstream = await fetch(target, { headers, signal: ctrl.signal, redirect: 'follow' });
     const chunks = [];
     let total = 0;
+    let tooLarge = false;
     if (upstream.body) {
-      for await (const chunk of upstream.body) {
-        total += chunk.length;
-        if (total > maxBytes) {
-          ctrl.abort();
-          return fail(res, 413, 'too-large', 'La respuesta es demasiado grande.');
+      try {
+        for await (const chunk of upstream.body) {
+          total += chunk.length;
+          if (total > maxBytes) {
+            tooLarge = true;
+            ctrl.abort(); // deja de descargar: no se acumula lo que sobra
+            break;
+          }
+          chunks.push(chunk);
         }
-        chunks.push(chunk);
+      } catch (err) {
+        if (!tooLarge) throw err;
       }
     }
+    if (tooLarge) return fail(res, 413, 'too-large', 'La respuesta es demasiado grande.');
     res.statusCode = 200;
     res.setHeader('cache-control', 'no-store');
     res.setHeader('content-type', 'application/octet-stream');
@@ -73,6 +80,7 @@ export async function fetchHandler(req, res) {
     if (m) res.setHeader('x-rz-last-modified', encodeURIComponent(m));
     res.end(Buffer.concat(chunks));
   } catch (err) {
+    if (res.headersSent) return;
     const timedOut = err && err.name === 'AbortError';
     fail(res, 502, timedOut ? 'timeout' : 'offline', timedOut ? 'La fuente tardó demasiado.' : 'No se pudo llegar a la fuente.');
   } finally {

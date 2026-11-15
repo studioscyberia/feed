@@ -13,8 +13,13 @@ import { SCHEMA_VERSION } from '../contracts';
 import { didFromPublicKey, facetSecretKey, newSeed, signNode } from './keys';
 import { ed25519 } from '@noble/curves/ed25519.js';
 
-/** Costo de derivar la llave de la frase (log2). 18 tarda del orden de un segundo: lento a propósito. */
-export const DEFAULT_WORK_FACTOR = 18;
+/**
+ * Costo de derivar la llave de la frase (log2). Lento a propósito, pero dentro del presupuesto de
+ * ingeniería (0,5 a 2 s al abrir) también en un navegador, que es varias veces más lento que Node:
+ * con 16, abrir tarda ~0,4 s en Node. Cada caja lleva su propio factor, así que subirlo después
+ * no rompe llaveros ya creados.
+ */
+export const DEFAULT_WORK_FACTOR = 16;
 
 export class WrongPassphraseError extends Error {
   constructor() {

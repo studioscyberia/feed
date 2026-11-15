@@ -10,9 +10,10 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "skipLibCheck": true,
+    "resolveJsonModule": true,
     "noEmit": true,
-    "types": ["node", "svelte"],
+    "types": ["node"],
     "paths": { "@rz/contracts": ["./src/contracts/index.ts"] }
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte", "server/**/*.mjs", "vite.config.ts"]
+  "include": ["src/**/*.ts", "src/**/*.svelte", "server/**/*.mjs", "server/**/*.d.mts", "vite.config.ts"]
 }

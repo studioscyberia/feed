@@ -1,0 +1,22 @@
+# Piezas tuyas por reescribir
+
+Cada una es una función o componente **que ya funciona** (escrita por el constructor para no detener el trabajo) y que `CLAUDE.md` reserva para que la escribas tú. Están marcadas en el código con `TODO(human)`. Corre `pnpm check:pending` para ver la lista viva; cuando reescribas una, borra su marca.
+
+Orden sugerido: de lo que más te enseña del proyecto a lo menos.
+
+| # | Dónde | Qué decides | Qué hace hoy la versión provisional |
+|---|---|---|---|
+| 1 | `src/publisher/publish.ts` · `isPublic(node, zones)` | Qué cruza la membrana hacia lo público. **Es la más importante: es tu privacidad.** | Público si `visibility` es `public` o es una zona que existe en el mundo. Piensa qué pasa con una zona borrada. |
+| 2 | `src/app/Territory.svelte` · `toggle` | El interruptor público/privado y el aviso previo. | Pedir confirmación (con un aviso) al hacer público; volver a privado es inmediato. ¿El aviso se repite siempre o solo la primera vez? |
+| 3 | `src/core/territory.ts` · `makeRetain` | Qué campos del ítem pasan al nodo retenido y cuáles quedan en la procedencia. | Pasan título, dirección y un extracto de 400 caracteres; la fuente y la fecha de recolección quedan en `provenance`. No se copia el texto completo. |
+| 4 | `src/feed/lenses/novelties.ts` · `order` | El orden de la lente de novedades y su desempate. | Más reciente primero; sin fecha cuenta como recolectada ahora; empate por clave. ¿Y si una fuente publica veinte cosas de golpe? |
+| 5 | `src/app/WhyLine.svelte` | Cómo se pinta el porqué de una entrada. | Una línea: «Aparece porque …» con los pasos separados por «·». |
+| 6 | `src/collector/feed-xml.ts` · `fromRss` | Qué campo de un `<item>` va a qué campo del sedimento. | Título, enlace (o guid), `content:encoded` → texto, `description` → resumen, autor de `dc:creator`, fecha de `pubDate`. |
+| 7 | `src/core/codec.ts` · `pathOf` | En qué carpeta y con qué nombre vive cada nodo. | `territory/nodes/<últimos 2 del uuid>/<uuid>.md\|json`; fuentes y recetas en `feed/`. Cambiarlo tras M0 exige migración. |
+| 8 | `src/identity/keys.ts` · `verifier.verify` | Cómo se reparte cada prueba entre válida, inválida y desconocida. | Tipo desconocido → desconocida; llave ilegible, huella que no coincide o firma mala → inválida. |
+| 9 | `src/identity/keyring.ts` · `passphraseStrength` | La estimación de fuerza de la frase y el umbral del aviso. | Largo y variedad de caracteres, de 0 a 4; avisa por debajo de 2 (no bloquea). |
+| 10 | `src/stores/bundle.ts` · `entersBundle` | El filtro de qué rutas entran en la maleta. | Todo menos `.rz/`, la cabecera y archivos ocultos del sistema. |
+| 11 | `src/stores/bundle.ts` · `DEFAULT_LIMITS` | Los tres límites de la revisión de entrada. | 20 000 archivos, 200 MB en total, 50 MB por archivo. |
+| 12 | `src/contracts/perfil.ts` · `LAYOUT` | Los nombres de las carpetas del perfil (ya existía como `TODO(human)` del diseño). | En inglés, como pediste. Cambiarlos tras M0 exige migración. |
+
+No hay notas en `docs/aprendizaje/<tarea>.md` todavía: las crearás al reescribir cada pieza.
