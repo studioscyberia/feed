@@ -1,0 +1,172 @@
+/**
+ * El recolector (D58, D60; ADR 0007): recorre las fuentes, deja sedimento y estado en el almacén.
+ * Idempotente: correrlo dos veces no duplica. Nunca tiene la llave: no firma ni publica (D62).
+ */
+import type {
+  CollectContext, Collector, CollectorBudget, Connector, IsoDateTime, NodeId, RunReport, SedimentItem, SourceNode, SourceState, Store, Transport,
+} from '../contracts';
+import { SCHEMA_VERSION } from '../contracts';
+import { codec, storedFrom } from '../core/codec';
+import { uuidOf } from '../core/ids';
+import { listPaths, putFile, readText } from '../stores/memory';
+import { feedXml, type FeedCollectResult } from './feed-xml';
+import { TransportFailure } from './transport';
+
+const SEEN_LIMIT = 2000;
+const MAX_TEXT_CHARS = 8000;
+
+export const sedimentPath = (source: NodeId, day: string) => `sediment/${uuidOf(source)}/${day}.jsonl`;
+export const statePath = (source: NodeId) => `feed/state/${uuidOf(source)}.json`;
+
+export async function readSources(store: Store): Promise<SourceNode[]> {
+  const out: SourceNode[] = [];
+  for (const path of await listPaths(store, 'feed/sources/')) {
+    const bytes = await store.read(path);
+    if (!bytes) continue;
+    try {
+      const s = codec.parse(path, bytes).node;
+      if (s.type === 'Source') out.push(s as SourceNode);
+    } catch {
+      /* un archivo dañado no detiene al resto; la revisión de entrada lo informa */
+    }
+  }
+  return out;
+}
+
+export async function readState(store: Store, source: NodeId): Promise<SourceState> {
+  const raw = await readText(store, statePath(source));
+  if (raw) {
+    try {
+      return JSON.parse(raw) as SourceState;
+    } catch {
+      /* estado dañado: se empieza de cero */
+    }
+  }
+  return { source, seen: [] };
+}
+
+export async function readSediment(store: Store): Promise<SedimentItem[]> {
+  const out: SedimentItem[] = [];
+  for (const path of await listPaths(store, 'sediment/')) {
+    const raw = await readText(store, path);
+    if (!raw) continue;
+    for (const line of raw.split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        const item = JSON.parse(line) as SedimentItem;
+        if (item && typeof item.key === 'string') out.push(item);
+      } catch {
+        /* línea dañada: se salta */
+      }
+    }
+  }
+  return out;
+}
+
+export function newSource(id: NodeId, url: string, title: string | undefined, now: IsoDateTime): SourceNode {
+  let host = url;
+  try {
+    host = new URL(url).host;
+  } catch {
+    /* se valida antes de llamar */
+  }
+  return {
+    '@context': 'rz:v1',
+    schema: SCHEMA_VERSION,
+    id,
+    type: 'Source',
+    created: now,
+    updated: now,
+    visibility: 'private',
+    kind: 'feed',
+    title: title?.trim() || host,
+    url,
+    connector: 'feed-xml',
+    transports: ['collector'],
+    everyMinutes: 60,
+    origin: 'person',
+    ...(title?.trim() ? {} : { params: { autoTitle: true } }),
+  };
+}
+
+export function makeCollector(deps: { transport: Transport; connectors?: Connector[] }): Collector {
+  const connectors = new Map((deps.connectors ?? [feedXml]).map((c) => [c.id, c]));
+  return {
+    async run(store: Store, opts: { now: IsoDateTime; budget: CollectorBudget; only?: NodeId[] }): Promise<RunReport> {
+      const report: RunReport = { started: opts.now, finished: opts.now, sources: [], expired: 0 };
+      let requests = 0;
+      for (const source of await readSources(store)) {
+        if (opts.only && !opts.only.includes(source.id)) continue;
+        if (source.paused) {
+          report.sources.push({ source: source.id, transport: null, newItems: 0, skipped: 'paused' });
+          continue;
+        }
+        const connector = connectors.get(source.connector);
+        if (!connector || !source.transports.includes(deps.transport.kind)) {
+          report.sources.push({ source: source.id, transport: null, newItems: 0, skipped: 'no-transport' });
+          continue;
+        }
+        if (requests >= opts.budget.maxRequests) {
+          report.sources.push({ source: source.id, transport: null, newItems: 0, skipped: 'budget' });
+          continue;
+        }
+        requests += 1;
+        const prev = await readState(store, source.id);
+        const ctx: CollectContext = { transport: deps.transport, state: prev, now: opts.now, maxTextChars: MAX_TEXT_CHARS };
+        try {
+          const result = (await connector.collect(source, ctx)) as FeedCollectResult;
+          const seen = new Set(prev.seen);
+          const fresh = result.items.filter((i) => !seen.has(i.key));
+          const unchanged = fresh.length === 0 && result.state.etag === prev.etag && result.state.lastModified === prev.lastModified;
+          if (!unchanged) {
+            await appendSediment(store, source.id, fresh, opts.now);
+            const next: SourceState = { ...result.state, lastRun: opts.now, lastOk: opts.now, seen: [...prev.seen, ...fresh.map((i) => i.key)].slice(-SEEN_LIMIT) };
+            delete next.lastError;
+            await putFile(store, statePath(source.id), JSON.stringify(next, null, 2));
+          }
+          if (source.params?.autoTitle && result.title) {
+            const renamed = { ...source, title: result.title, updated: opts.now, params: { ...source.params, autoTitle: false } };
+            await putFile(store, storedFrom(renamed).path, codec.serialize(storedFrom(renamed)));
+          }
+          report.sources.push({ source: source.id, transport: deps.transport.kind, newItems: fresh.length });
+        } catch (e) {
+          const err = describeError(e, opts.now);
+          await putFile(store, statePath(source.id), JSON.stringify({ ...prev, lastRun: opts.now, lastError: err }, null, 2));
+          report.sources.push({ source: source.id, transport: deps.transport.kind, newItems: 0, error: err });
+        }
+      }
+      report.finished = opts.now;
+      return report;
+    },
+  };
+}
+
+async function appendSediment(store: Store, source: NodeId, items: SedimentItem[], now: IsoDateTime): Promise<void> {
+  if (items.length === 0) return;
+  const day = now.slice(0, 10);
+  const path = sedimentPath(source, day);
+  const existing = (await readText(store, path)) ?? '';
+  const lines = items.map((i) => JSON.stringify(i)).join('\n');
+  await putFile(store, path, `${existing}${existing && !existing.endsWith('\n') ? '\n' : ''}${lines}\n`);
+}
+
+function describeError(e: unknown, at: IsoDateTime): NonNullable<SourceState['lastError']> {
+  if (e instanceof TransportFailure) return { at, code: e.error.code, detail: e.error.message };
+  const code = (e as { code?: string }).code;
+  const message = e instanceof Error ? e.message : 'Error desconocido';
+  return { at, code: code === 'http' ? 'http' : 'parse', detail: message };
+}
+
+/** Borra sedimento más viejo que `days`. Devuelve cuántos archivos caducaron (D60: el sedimento caduca). */
+export async function expireSediment(store: Store, now: IsoDateTime, days: number): Promise<number> {
+  const limit = new Date(now).getTime() - days * 86_400_000;
+  let n = 0;
+  for (const path of await listPaths(store, 'sediment/')) {
+    const day = /(\d{4}-\d{2}-\d{2})\.jsonl$/.exec(path)?.[1];
+    if (day && new Date(`${day}T00:00:00Z`).getTime() < limit) {
+      const r = await store.apply([{ op: 'delete', path }]);
+      if (!r.failed) n += 1;
+    }
+  }
+  return n;
+}
