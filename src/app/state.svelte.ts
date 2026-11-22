@@ -4,12 +4,14 @@
  */
 import type { BackupStatus, Mark, WorldManifest } from '../contracts';
 import { LocalCollectorTransport } from '../collector/transport';
+import { TauriTransport } from '../collector/tauri-transport';
 import { ProfileSession } from '../profile/session';
 import { deriveTokens, DEFAULT_COLOR } from '../world/tokens';
 
 export type View = 'feed' | 'territory' | 'publish';
 
-export const transport = new LocalCollectorTransport('');
+const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+export const transport = inTauri ? new TauriTransport() : new LocalCollectorTransport('');
 export const nowIso = (): string => new Date().toISOString();
 
 class AppState {

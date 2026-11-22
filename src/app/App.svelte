@@ -28,12 +28,17 @@
   async function save(): Promise<boolean> {
     const s = app.session;
     if (!s) return false;
-    const { blob, filename } = await s.toBundle();
-    saveBlob(blob, filename);
-    s.markSaved();
-    saved = t('backup.saved', { filename });
-    app.bump();
-    return true;
+    try {
+      const { blob, filename } = await s.toBundle();
+      const path = await saveBlob(blob, filename);
+      s.markSaved();
+      saved = path ? t('backup.saved.path', { path }) : t('backup.saved', { filename });
+      app.bump();
+      return true;
+    } catch {
+      saved = t('backup.save.failed');
+      return false;
+    }
   }
 
   async function saveAndClose() {

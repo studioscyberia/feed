@@ -4,6 +4,7 @@
   import { BundleError } from '../stores/bundle';
   import { passphraseStrength, WEAK_PASSPHRASE_BELOW } from '../identity/keyring';
   import { deriveTokens, DEFAULT_COLOR } from '../world/tokens';
+  import { readLatestSavedBundle } from './download';
   import type { Passphrase } from '../contracts';
   import { t } from './i18n';
 
@@ -14,6 +15,7 @@
   let pass2 = $state('');
   let busy = $state(false);
   let error = $state<string | null>(null);
+  const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
   const colors = $derived(deriveTokens({ kind: 'color', value: color }).colors);
   const strength = $derived(passphraseStrength(pass));
@@ -61,6 +63,28 @@
       else if (err instanceof OpenError) error = t(`door.error.open.${err.code}`);
       else error = t('door.error.generic');
       input.value = '';
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function openLatestBundle() {
+    if (!inTauri) return;
+    error = null;
+    busy = true;
+    await paint();
+    try {
+      const bytes = await readLatestSavedBundle();
+      if (!bytes) {
+        error = t('door.open.latest.none');
+        return;
+      }
+      const session = await openFromBundle(bytes);
+      await app.enter(session);
+    } catch (err) {
+      if (err instanceof BundleError) error = t(`door.error.bundle.${err.code}`);
+      else if (err instanceof OpenError) error = t(`door.error.open.${err.code}`);
+      else error = t('door.error.generic');
     } finally {
       busy = false;
     }
@@ -131,6 +155,7 @@
         <label for="file">{t('door.open.file')}</label>
         <input id="file" type="file" accept=".mundo,.zip,application/zip" onchange={openFile} disabled={busy} aria-describedby="file-hint" />
         <p id="file-hint" class="hint">{t('door.open.hint')}</p>
+        {#if inTauri}<button type="button" onclick={openLatestBundle} disabled={busy}>{t('door.open.latest')}</button>{/if}
       </div>
       {#if busy}<p role="status" class="hint">{t('door.open.busy')}</p>{/if}
       {#if error}<p class="error" role="alert">{error}</p>{/if}

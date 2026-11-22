@@ -1,0 +1,22 @@
+[package]
+name = "feed-rizomatico-prototipo"
+version = "0.1.0"
+description = "Feed rizomático (prototipo)"
+authors = []
+license = "AGPL-3.0-only"
+edition = "2021"
+rust-version = "1.90"
+
+# La configuración del proyecto Tauri vive en tauri.conf.json.
+
+[lib]
+name = "feed_rizomatico_prototipo_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "=2.7.6", features = [] }
+
+[dependencies]
+tauri = { version = "=2.12.7", features = [] }
+tauri-plugin-http = "=2.9.0"
+tauri-plugin-fs = "=2.7.1"
