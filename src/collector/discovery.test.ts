@@ -5,7 +5,7 @@ import { newNodeId, uuidV7 } from '../core/ids';
 import { addSource, refresh } from '../profile/operations';
 import { MemoryStore } from '../stores/memory';
 import { ATOM, FakeTransport, JSON_FEED, NOW, RSS, type Canned } from '../testkit';
-import { makeCollector, newSource, readSediment, readSources } from './collector';
+import { makeCollector, newSource, readSediment, readSources, readState } from './collector';
 import * as feeds from './feed-xml';
 import { TauriTransport } from './tauri-transport';
 
@@ -241,6 +241,30 @@ describe('autodescubrimiento de feeds', () => {
     expect(items.every((item) => item.source === first.id)).toBe(true);
     expect(report.sources).toEqual([
       { source: second.id, transport: 'collector', newItems: 0, duplicateOf: first.id },
+    ]);
+  });
+
+  it('conserva la fuente con historial cuando descubre un feed ya seguido', async () => {
+    const store = new MemoryStore();
+    const earlier = '2026-11-01T12:00:00.000Z';
+    const source = await addSource(store, PAGE, earlier, 'Mi fuente antigua');
+    const previousCollector = makeCollector({ transport: new FakeTransport({ [PAGE]: { body: ATOM } }) });
+    await previousCollector.run(store, { now: earlier, budget });
+    const state = await readState(store, source.id);
+    const sediment = await readSediment(store);
+    expect(state.lastOk).toBe(earlier);
+    expect(state.seen).toHaveLength(1);
+    expect(sediment).toHaveLength(1);
+
+    const other = await addSource(store, FEED, NOW);
+    const transport = new FakeTransport({ [PAGE]: { body: page(rssLink(FEED)) }, [FEED]: { body: RSS } });
+    const report = await makeCollector({ transport }).run(store, { now: NOW, budget, only: [source.id] });
+
+    expect(await readSources(store)).toContainEqual(source);
+    expect(await readState(store, source.id)).toEqual(state);
+    expect(await readSediment(store)).toEqual(sediment);
+    expect(report.sources).toEqual([
+      { source: source.id, transport: 'collector', newItems: 0, duplicateOf: other.id },
     ]);
   });
 

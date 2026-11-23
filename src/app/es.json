@@ -90,6 +90,7 @@
   "feed.add.busy": "Trayendo novedades…",
   "feed.add.ok": "Fuente agregada: {count} entradas nuevas.",
   "feed.add.duplicate": "Ya seguías este feed: no se añadió otra copia.",
+  "feed.duplicate.kept": "Hay fuentes con historial que ahora anuncian un feed que ya sigues. Esas fuentes siguen en tu lista con su dirección original.",
   "feed.add.invalid": "Esa dirección no parece válida. Debe empezar con http o https.",
   "feed.add.failed": "No se pudo leer esa fuente: {detail}",
   "feed.error.no-discovery": "Esta dirección es una página web y no anuncia ningún feed.",

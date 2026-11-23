@@ -20,11 +20,12 @@
     return crypto.getRandomValues(new Uint32Array(2)).join('-');
   }
 
-  async function load() {
-    const s = app.session;
-    if (!s) return;
-    view = await buildEdition(s.store, seed, nowIso());
-    states = await sourceStates(s.store);
+  async function load(store = app.session?.store) {
+    if (!store) return;
+    const nextView = await buildEdition(store, seed, nowIso());
+    view = nextView;
+    states = await sourceStates(store);
+    return nextView.sources;
   }
 
   $effect(() => {
@@ -54,11 +55,11 @@
       const report = await refresh(s.store, transport, nowIso(), [source.id]);
       const r = report.sources.find((x) => x.source === source.id);
       if (r?.error) problem = t('feed.add.failed', { detail: r.error.detail });
-      else if (r?.duplicateOf) message = t('feed.add.duplicate');
-      else message = t('feed.add.ok', { count: r?.newItems ?? 0 });
+      else if (!r?.duplicateOf) message = t('feed.add.ok', { count: r?.newItems ?? 0 });
       url = name = '';
       app.bump();
-      await load();
+      const sources = await load(s.store);
+      if (r?.duplicateOf) message = sources?.has(r.source) ? t('feed.duplicate.kept') : t('feed.add.duplicate');
     } catch (err) {
       problem = err instanceof InvalidUrlError ? t('feed.add.invalid') : t('error.unexpected', { detail: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -74,9 +75,11 @@
     try {
       const report = await refresh(s.store, transport, nowIso());
       message = t('feed.refresh.done', { count: report.sources.reduce((n, x) => n + x.newItems, 0) });
-      if (report.sources.some((r) => r.duplicateOf)) message += ` ${t('feed.add.duplicate')}`;
       app.bump();
-      await load();
+      const sources = await load(s.store);
+      const duplicates = report.sources.filter((r) => r.duplicateOf);
+      if (duplicates.some((r) => sources?.has(r.source))) message += ` ${t('feed.duplicate.kept')}`;
+      if (duplicates.some((r) => !sources?.has(r.source))) message += ` ${t('feed.add.duplicate')}`;
     } finally {
       busy = false;
     }

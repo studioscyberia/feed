@@ -139,8 +139,10 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
           if (result.discoveredUrl) {
             const duplicate = (await readSources(store)).find((other) => other.id !== source.id && other.url === url);
             if (duplicate) {
-              const removed = await store.apply([{ op: 'delete', path: stored.path }]);
-              if (removed.failed) throw new Error(`${removed.failed.code}: ${removed.failed.message}`);
+              if (!prev.lastOk && prev.seen.length === 0 && (await listPaths(store, `sediment/${uuidOf(source.id)}/`)).length === 0) {
+                const removed = await store.apply([{ op: 'delete', path: stored.path }]);
+                if (removed.failed) throw new Error(`${removed.failed.code}: ${removed.failed.message}`);
+              }
               report.sources.push({ source: source.id, transport: deps.transport.kind, newItems: 0, duplicateOf: duplicate.id });
               continue;
             }
