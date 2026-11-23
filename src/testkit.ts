@@ -53,7 +53,7 @@ export const JSON_FEED = JSON.stringify({
   items: [{ id: 'j1', url: 'https://json.test/uno', title: 'Entrada JSON', content_text: 'Texto de la entrada', date_published: '2026-11-10T00:00:00Z' }],
 });
 
-export type Canned = { body: string | Uint8Array; headers?: Record<string, string>; status?: number } | Error;
+export type Canned = { body: string | Uint8Array; headers?: Record<string, string>; status?: number; finalUrl?: string } | Error;
 
 /** Devuelve respuestas guardadas por dirección. Si hay `etag` en la petición condicional y coincide, responde "sin cambios". */
 export class FakeTransport implements Transport {
@@ -69,10 +69,11 @@ export class FakeTransport implements Transport {
     if (!r) throw new TransportFailure({ code: 'unavailable', url: req.url, message: 'sin respuesta guardada' });
     if (r instanceof Error) throw r;
     const headers = r.headers ?? {};
+    const finalUrl = r.finalUrl ?? req.url;
     if (req.conditional?.etag && headers.etag === req.conditional.etag) {
-      return { status: 304, headers, body: new Uint8Array(), finalUrl: req.url, notModified: true };
+      return { status: 304, headers, body: new Uint8Array(), finalUrl, notModified: true };
     }
     const body = typeof r.body === 'string' ? new TextEncoder().encode(r.body) : r.body;
-    return { status: r.status ?? 200, headers, body, finalUrl: req.url, notModified: false };
+    return { status: r.status ?? 200, headers, body, finalUrl, notModified: false };
   }
 }

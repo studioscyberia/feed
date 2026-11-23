@@ -3,10 +3,11 @@
  * Idempotente: correrlo dos veces no duplica. Nunca tiene la llave: no firma ni publica (D62).
  */
 import type {
-  CollectContext, Collector, CollectorBudget, Connector, IsoDateTime, NodeId, RunReport, SedimentItem, SourceNode, SourceState, Store, Transport,
+  CollectContext, Collector, CollectorBudget, Connector, IsoDateTime, NodeId, RunReport, SedimentItem, SourceNode, SourceState, Store, Stored, Transport,
 } from '../contracts';
 import { SCHEMA_VERSION } from '../contracts';
-import { codec, storedFrom } from '../core/codec';
+import { t } from '../app/i18n';
+import { codec } from '../core/codec';
 import { uuidOf } from '../core/ids';
 import { listPaths, putFile, readText } from '../stores/memory';
 import { feedXml, type FeedCollectResult } from './feed-xml';
@@ -15,22 +16,30 @@ import { TransportFailure } from './transport';
 const SEEN_LIMIT = 2000;
 const MAX_TEXT_CHARS = 8000;
 
+interface FeedRunReport extends RunReport {
+  sources: (RunReport['sources'][number] & { duplicateOf?: NodeId })[];
+}
+
 export const sedimentPath = (source: NodeId, day: string) => `sediment/${uuidOf(source)}/${day}.jsonl`;
 export const statePath = (source: NodeId) => `feed/state/${uuidOf(source)}.json`;
 
-export async function readSources(store: Store): Promise<SourceNode[]> {
-  const out: SourceNode[] = [];
+async function readStoredSources(store: Store): Promise<(Stored & { node: SourceNode })[]> {
+  const out: (Stored & { node: SourceNode })[] = [];
   for (const path of await listPaths(store, 'feed/sources/')) {
     const bytes = await store.read(path);
     if (!bytes) continue;
     try {
-      const s = codec.parse(path, bytes).node;
-      if (s.type === 'Source') out.push(s as SourceNode);
+      const stored = codec.parse(path, bytes);
+      if (stored.node.type === 'Source') out.push({ ...stored, node: stored.node as SourceNode });
     } catch {
       /* un archivo dañado no detiene al resto; la revisión de entrada lo informa */
     }
   }
   return out;
+}
+
+export async function readSources(store: Store): Promise<SourceNode[]> {
+  return (await readStoredSources(store)).map(({ node }) => node);
 }
 
 export async function readState(store: Store, source: NodeId): Promise<SourceState> {
@@ -89,13 +98,25 @@ export function newSource(id: NodeId, url: string, title: string | undefined, no
   };
 }
 
-export function makeCollector(deps: { transport: Transport; connectors?: Connector[] }): Collector {
+export function makeCollector(deps: { transport: Transport; connectors?: Connector[] }) {
   const connectors = new Map((deps.connectors ?? [feedXml]).map((c) => [c.id, c]));
   return {
-    async run(store: Store, opts: { now: IsoDateTime; budget: CollectorBudget; only?: NodeId[] }): Promise<RunReport> {
-      const report: RunReport = { started: opts.now, finished: opts.now, sources: [], expired: 0 };
+    async run(store: Store, opts: { now: IsoDateTime; budget: CollectorBudget; only?: NodeId[] }): Promise<FeedRunReport> {
+      const report: FeedRunReport = { started: opts.now, finished: opts.now, sources: [], expired: 0 };
       let requests = 0;
-      for (const source of await readSources(store)) {
+      const transport: Transport = {
+        kind: deps.transport.kind,
+        available: () => deps.transport.available(),
+        async fetch(req) {
+          if (requests >= opts.budget.maxRequests) {
+            throw new TransportFailure({ code: 'unavailable', url: req.url, message: t('feed.error.request-budget') });
+          }
+          requests += 1;
+          return deps.transport.fetch(req);
+        },
+      };
+      for (const stored of await readStoredSources(store)) {
+        const source = stored.node;
         if (opts.only && !opts.only.includes(source.id)) continue;
         if (source.paused) {
           report.sources.push({ source: source.id, transport: null, newItems: 0, skipped: 'paused' });
@@ -110,23 +131,38 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
           report.sources.push({ source: source.id, transport: null, newItems: 0, skipped: 'budget' });
           continue;
         }
-        requests += 1;
         const prev = await readState(store, source.id);
-        const ctx: CollectContext = { transport: deps.transport, state: prev, now: opts.now, maxTextChars: MAX_TEXT_CHARS };
+        const ctx: CollectContext = { transport, state: prev, now: opts.now, maxTextChars: MAX_TEXT_CHARS };
         try {
           const result = (await connector.collect(source, ctx)) as FeedCollectResult;
+          const url = result.discoveredUrl ?? source.url;
+          if (result.discoveredUrl) {
+            const duplicate = (await readSources(store)).find((other) => other.id !== source.id && other.url === url);
+            if (duplicate) {
+              const removed = await store.apply([{ op: 'delete', path: stored.path }]);
+              if (removed.failed) throw new Error(`${removed.failed.code}: ${removed.failed.message}`);
+              report.sources.push({ source: source.id, transport: deps.transport.kind, newItems: 0, duplicateOf: duplicate.id });
+              continue;
+            }
+          }
+          const title = source.params?.autoTitle ? result.title : undefined;
           const seen = new Set(prev.seen);
           const fresh = result.items.filter((i) => !seen.has(i.key));
-          const unchanged = fresh.length === 0 && result.state.etag === prev.etag && result.state.lastModified === prev.lastModified;
+          const unchanged = url === source.url && fresh.length === 0 && result.state.etag === prev.etag && result.state.lastModified === prev.lastModified;
           if (!unchanged) {
             await appendSediment(store, source.id, fresh, opts.now);
             const next: SourceState = { ...result.state, lastRun: opts.now, lastOk: opts.now, seen: [...prev.seen, ...fresh.map((i) => i.key)].slice(-SEEN_LIMIT) };
             delete next.lastError;
             await putFile(store, statePath(source.id), JSON.stringify(next, null, 2));
           }
-          if (source.params?.autoTitle && result.title) {
-            const renamed = { ...source, title: result.title, updated: opts.now, params: { ...source.params, autoTitle: false } };
-            await putFile(store, storedFrom(renamed).path, codec.serialize(storedFrom(renamed)));
+          if (url !== source.url || title) {
+            const updated = {
+              ...source,
+              url,
+              updated: opts.now,
+              ...(title ? { title, params: { ...source.params, autoTitle: false } } : {}),
+            };
+            await putFile(store, stored.path, codec.serialize({ ...stored, node: updated }));
           }
           report.sources.push({ source: source.id, transport: deps.transport.kind, newItems: fresh.length });
         } catch (e) {
@@ -138,7 +174,7 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
       report.finished = opts.now;
       return report;
     },
-  };
+  } satisfies Collector;
 }
 
 async function appendSediment(store: Store, source: NodeId, items: SedimentItem[], now: IsoDateTime): Promise<void> {

@@ -7,12 +7,19 @@ import { base64url } from '@scure/base';
 import { sha256 } from '@noble/hashes/sha2.js';
 import type { CollectContext, CollectResult, Connector, SedimentItem, SourceNode, SourceState } from '../contracts';
 import { SCHEMA_VERSION } from '../contracts';
+import { t } from '../app/i18n';
 import { clip, decodeEntities, htmlToText } from './text';
 
 export interface FeedCollectResult extends CollectResult {
   /** Título del feed, para nombrar la fuente si la persona no le puso nombre. */
   title?: string;
+  discoveredUrl?: string;
 }
+
+const FETCH_LIMITS = { maxBytes: 2_000_000, timeoutMs: 15_000 };
+const decoder = new TextDecoder('utf-8');
+const FEED_TYPES = new Set(['application/rss+xml', 'application/atom+xml', 'application/feed+json']);
+const HTML_RAW_TEXT = new Set(['script', 'style', 'title', 'textarea']);
 
 const parser = new XMLParser({
   ignoreAttributes: false,
@@ -55,6 +62,100 @@ function absolute(href: string, base: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+type DiscoveredFeed = { url: string; type: string; title?: string };
+
+function* tagAttributes(html: string, wanted: 'base' | 'link'): Generator<Map<string, string>> {
+  const tags = /<!--|<([a-z][a-z0-9:-]*)(?=[\t\n\f\r />])/gi;
+  // La marca «y» exige continuar en el cursor. Un «<» fuera de comillas deja
+  // atrás la etiqueta incompleta y permite buscar la siguiente sin retroceder.
+  const tagParts = /[^<>"']+|"[^"]*(?:"|$)|'[^']*(?:'|$)|>/y;
+  const attributes = /([^\t\n\f\r "'<>/=]+)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)"|'([^']*)'|([^\t\n\f\r "'`=<>]+)))?/g;
+  let tag: RegExpExecArray | null;
+  while ((tag = tags.exec(html))) {
+    const name = tag[1]?.toLowerCase();
+    if (!name) {
+      const end = html.indexOf('-->', tags.lastIndex);
+      tags.lastIndex = end === -1 ? html.length : end + 3;
+      continue;
+    }
+    const start = tags.lastIndex;
+    tagParts.lastIndex = start;
+    let part: RegExpExecArray | null;
+    while ((part = tagParts.exec(html)) && part[0] !== '>') tags.lastIndex = tagParts.lastIndex;
+    if (!part) continue;
+    const endOfAttributes = tags.lastIndex;
+    tags.lastIndex = tagParts.lastIndex;
+
+    if (HTML_RAW_TEXT.has(name)) {
+      const end = new RegExp(`</${name}[\\t\\n\\f\\r ]*>`, 'gi');
+      end.lastIndex = tags.lastIndex;
+      tags.lastIndex = end.exec(html) ? end.lastIndex : html.length;
+      continue;
+    }
+    if (name !== wanted) continue;
+
+    const attrs = new Map<string, string>();
+    for (const [, attr, double, single, unquoted] of html.slice(start, endOfAttributes).matchAll(attributes)) {
+      const key = attr!.toLowerCase();
+      if (key !== 'rel' && key !== 'type' && key !== 'href' && key !== 'title') continue;
+      if (!attrs.has(key)) attrs.set(key, decodeEntities(double ?? single ?? unquoted ?? ''));
+    }
+    yield attrs;
+  }
+}
+
+export function discoverFeedLinks(html: string, baseUrl: string): DiscoveredFeed[] {
+  // La primera base con href rige también los enlaces que la preceden.
+  for (const attrs of tagAttributes(html, 'base')) {
+    const href = attrs.get('href');
+    if (href === undefined) continue;
+    baseUrl = absolute(href.trim(), baseUrl) ?? baseUrl;
+    break;
+  }
+
+  const candidates: DiscoveredFeed[] = [];
+  for (const attrs of tagAttributes(html, 'link')) {
+    const type = attrs.get('type')?.trim().toLowerCase();
+    const rel = attrs.get('rel')?.toLowerCase().split(/[\t\n\f\r ]+/);
+    const href = attrs.get('href')?.trim();
+    if (!href || !type || !FEED_TYPES.has(type) || !rel?.includes('alternate')) continue;
+    const url = absolute(href, baseUrl);
+    const title = attrs.get('title');
+    if (url) candidates.push({ url, type, ...(title === undefined ? {} : { title }) });
+    if (candidates.length === 5) break;
+  }
+  return candidates;
+}
+
+export function pickDiscoveredFeed(candidates: DiscoveredFeed[]): string | undefined {
+  /* TODO(human): Preferir Atom a RSS puede relegar el feed principal si el sitio lo publica en RSS.
+   * Evitar títulos con «comentarios» o «comments» puede descartar un feed legítimo con ese nombre.
+   * Preferir el título de la página puede elegir mal si es genérico o distinto al título del feed. */
+  return candidates[0]?.url;
+}
+
+function isHtml(raw: string): boolean {
+  const prelude = /\s+|<!--|<\?xml(?=\s|\?>)/iy;
+  let start = 0;
+  let prefix: RegExpExecArray | null;
+  while ((prefix = prelude.exec(raw))) {
+    start = prelude.lastIndex;
+    if (!prefix[0].startsWith('<')) continue;
+    const close = prefix[0] === '<!--' ? '-->' : '?>';
+    const end = raw.indexOf(close, start);
+    if (end === -1) return false;
+    start = end + close.length;
+    prelude.lastIndex = start;
+  }
+  const htmlStart = /<!doctype\s+html(?=\s|>|$)|<(?:html|head|meta|body)(?=\s|[/>]|$)/iy;
+  htmlStart.lastIndex = start;
+  return htmlStart.test(raw);
+}
+
+function checkHttpStatus(status: number): void {
+  if (status >= 400) throw Object.assign(new Error(`La fuente respondió ${status}`), { code: 'http' as const });
 }
 
 function build(source: SourceNode, ctx: CollectContext, raw: { id: string; title: string; url?: string | undefined; html: string; summaryHtml: string; author?: string | undefined; published?: string | undefined; lang?: string | undefined }): SedimentItem {
@@ -144,7 +245,11 @@ function fromJsonFeed(source: SourceNode, ctx: CollectContext, feed: Node, base:
 export class FeedParseError extends Error {}
 
 export function parseFeed(source: SourceNode, ctx: CollectContext, body: Uint8Array, baseUrl: string): FeedCollectResult {
-  const raw = new TextDecoder('utf-8').decode(body).replace(/^﻿/, '');
+  return parseFeedText(source, ctx, decoder.decode(body), baseUrl);
+}
+
+function parseFeedText(source: SourceNode, ctx: CollectContext, decoded: string, baseUrl: string): FeedCollectResult {
+  const raw = decoded.replace(/^\uFEFF/, '');
   const head = raw.trimStart();
   if (head.startsWith('{')) {
     let json: Node;
@@ -176,17 +281,30 @@ export const feedXml: Connector = {
   kinds: ['feed'],
   async collect(source: SourceNode, ctx: CollectContext): Promise<FeedCollectResult> {
     const state: SourceState = { ...ctx.state };
-    const res = await ctx.transport.fetch({
+    let res = await ctx.transport.fetch({
       url: source.url,
-      maxBytes: 2_000_000,
-      timeoutMs: 15_000,
+      ...FETCH_LIMITS,
       ...(state.etag || state.lastModified ? { conditional: { ...(state.etag ? { etag: state.etag } : {}), ...(state.lastModified ? { lastModified: state.lastModified } : {}) } } : {}),
     });
     if (res.notModified) return { items: [], state };
-    if (res.status >= 400) throw Object.assign(new Error(`La fuente respondió ${res.status}`), { code: 'http' as const });
-    const parsed = parseFeed(source, ctx, res.body, res.finalUrl || source.url);
+    checkHttpStatus(res.status);
+    let baseUrl = res.finalUrl || source.url;
+    let body = decoder.decode(res.body);
+    let discoveredUrl: string | undefined;
+    if (isHtml(body)) {
+      discoveredUrl = pickDiscoveredFeed(discoverFeedLinks(body, baseUrl));
+      if (!discoveredUrl) throw new FeedParseError(t('feed.error.no-discovery'));
+      res = await ctx.transport.fetch({ url: discoveredUrl, ...FETCH_LIMITS });
+      checkHttpStatus(res.status);
+      body = decoder.decode(res.body);
+      if (isHtml(body)) throw new FeedParseError(t('feed.error.no-discovery'));
+      baseUrl = res.finalUrl || discoveredUrl;
+      delete state.etag;
+      delete state.lastModified;
+    }
+    const parsed = parseFeedText(source, ctx, body, baseUrl);
     if (res.headers.etag) state.etag = res.headers.etag;
     if (res.headers['last-modified']) state.lastModified = res.headers['last-modified'];
-    return { ...parsed, state };
+    return { ...parsed, state, ...(discoveredUrl ? { discoveredUrl } : {}) };
   },
 };

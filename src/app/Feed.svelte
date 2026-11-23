@@ -54,6 +54,7 @@
       const report = await refresh(s.store, transport, nowIso(), [source.id]);
       const r = report.sources.find((x) => x.source === source.id);
       if (r?.error) problem = t('feed.add.failed', { detail: r.error.detail });
+      else if (r?.duplicateOf) message = t('feed.add.duplicate');
       else message = t('feed.add.ok', { count: r?.newItems ?? 0 });
       url = name = '';
       app.bump();
@@ -73,6 +74,7 @@
     try {
       const report = await refresh(s.store, transport, nowIso());
       message = t('feed.refresh.done', { count: report.sources.reduce((n, x) => n + x.newItems, 0) });
+      if (report.sources.some((r) => r.duplicateOf)) message += ` ${t('feed.add.duplicate')}`;
       app.bump();
       await load();
     } finally {

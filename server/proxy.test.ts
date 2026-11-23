@@ -2,40 +2,40 @@
  * El recolector local es lo único del proyecto que hace peticiones por la persona: se prueba contra
  * quien intente usarlo desde fuera (otra página, un nombre de servidor falso) y contra respuestas hostiles.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createServer, request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fetchHandler } from './proxy.mjs';
 
 let proxy: Server;
-let upstream: Server;
 let proxyPort = 0;
-let upPort = 0;
+const upstream = 'https://fuente.test';
+const doFetch = vi.fn<typeof fetch>();
 
 beforeAll(async () => {
-  upstream = createServer((req, res) => {
-    if (req.url === '/feed') {
-      if (req.headers['if-none-match'] === '"v1"') {
-        res.statusCode = 304;
-        return res.end();
-      }
-      res.setHeader('etag', '"v1"');
-      res.setHeader('content-type', 'application/rss+xml');
-      return res.end('<rss/>');
-    }
-    if (req.url === '/big') return res.end('x'.repeat(3_000_000));
-    res.statusCode = 404;
-    res.end('no');
-  });
   proxy = createServer((req, res) => void fetchHandler(req, res));
-  await Promise.all([new Promise<void>((r) => upstream.listen(0, '127.0.0.1', r)), new Promise<void>((r) => proxy.listen(0, '127.0.0.1', r))]);
-  upPort = (upstream.address() as AddressInfo).port;
+  await new Promise<void>((r) => proxy.listen(0, '127.0.0.1', r));
   proxyPort = (proxy.address() as AddressInfo).port;
 });
 
+beforeEach(() => {
+  // El servidor HTTP recibe peticiones reales de la prueba. La salida queda simulada.
+  doFetch.mockReset().mockImplementation(async (input, init) => {
+    const url = new URL(String(input));
+    if (url.origin === upstream && url.pathname === '/feed') {
+      if (new Headers(init?.headers).get('if-none-match') === '"v1"') return new Response(null, { status: 304 });
+      return new Response('<rss/>', { headers: { etag: '"v1"', 'content-type': 'application/rss+xml' } });
+    }
+    if (url.origin === upstream && url.pathname === '/big') return new Response('x'.repeat(3_000_000));
+    throw new TypeError('sin conexión simulada');
+  });
+  vi.stubGlobal('fetch', doFetch);
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
 afterAll(() => {
   proxy.close();
-  upstream.close();
 });
 
 function call(path: string, headers: Record<string, string> = {}): Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: string }> {
@@ -54,7 +54,7 @@ const q = (url: string, extra = '') => `/api/fetch?url=${encodeURIComponent(url)
 
 describe('recolector local', () => {
   it('trae una fuente y devuelve estado, huella y cuerpo', async () => {
-    const r = await call(q(`http://127.0.0.1:${upPort}/feed`));
+    const r = await call(q(`${upstream}/feed`));
     expect(r.status).toBe(200);
     expect(r.headers['x-rz-status']).toBe('200');
     expect(decodeURIComponent(String(r.headers['x-rz-etag']))).toBe('"v1"');
@@ -62,21 +62,21 @@ describe('recolector local', () => {
   });
 
   it('pasa la petición condicional y devuelve «sin cambios»', async () => {
-    const r = await call(q(`http://127.0.0.1:${upPort}/feed`, `&etag=${encodeURIComponent('"v1"')}`));
+    const r = await call(q(`${upstream}/feed`, `&etag=${encodeURIComponent('"v1"')}`));
     expect(r.headers['x-rz-status']).toBe('304');
   });
 
   it('rechaza a otra página (Sec-Fetch-Site: cross-site)', async () => {
-    expect((await call(q(`http://127.0.0.1:${upPort}/feed`), { 'sec-fetch-site': 'cross-site' })).status).toBe(403);
-    expect((await call(q(`http://127.0.0.1:${upPort}/feed`), { 'sec-fetch-site': 'same-site' })).status).toBe(403);
+    expect((await call(q(`${upstream}/feed`), { 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+    expect((await call(q(`${upstream}/feed`), { 'sec-fetch-site': 'same-site' })).status).toBe(403);
   });
 
   it('acepta a la propia app (same-origin)', async () => {
-    expect((await call(q(`http://127.0.0.1:${upPort}/feed`), { 'sec-fetch-site': 'same-origin' })).status).toBe(200);
+    expect((await call(q(`${upstream}/feed`), { 'sec-fetch-site': 'same-origin' })).status).toBe(200);
   });
 
   it('rechaza un nombre de servidor que no sea local (DNS rebinding)', async () => {
-    expect((await call(q(`http://127.0.0.1:${upPort}/feed`), { host: 'evil.example.com' })).status).toBe(403);
+    expect((await call(q(`${upstream}/feed`), { host: 'evil.example.com' })).status).toBe(403);
   });
 
   it('solo acepta http y https', async () => {
@@ -86,13 +86,60 @@ describe('recolector local', () => {
   });
 
   it('corta respuestas demasiado grandes', async () => {
-    const r = await call(q(`http://127.0.0.1:${upPort}/big`));
+    const r = await call(q(`${upstream}/big`));
     expect(r.status).toBe(413);
     expect(JSON.parse(r.body).code).toBe('too-large');
   });
 
   it('un servidor que no responde se informa sin colgarse', async () => {
-    const r = await call(q('http://127.0.0.1:1/'));
+    const r = await call(q(`${upstream}/sin-conexión`));
     expect(r.status).toBe(502);
+  });
+
+  it.each([
+    'http://127.0.0.1/', 'http://192.168.1.1/', 'http://[::1]/', 'http://[::ffff:10.0.0.1]/',
+    'http://localhost:3000/', 'http://algo.local/', 'http://a.localhost./', 'http://a.lan/',
+    'http://a.home.arpa/', 'http://a.internal/', 'http://0.1.2.3/', 'http://10.1.2.3/',
+    'http://100.127.1.1/', 'http://172.31.1.1/', 'http://192.0.0.1/', 'http://198.19.1.1/',
+    'http://224.0.0.1/', 'http://240.0.0.1/', 'http://[fc00::1]/', 'http://[2001:db8::1]/',
+    'http://[2002::1]/', 'https://usuario:clave@fuente.test/',
+  ])('bloquea %s antes de pedirla', async (url) => {
+    const r = await call(q(url));
+    expect(r.status).toBe(403);
+    expect(JSON.parse(r.body)).toMatchObject({ code: 'blocked', message: expect.stringMatching(/seguridad/) });
+    expect(doFetch).not.toHaveBeenCalled();
+  });
+
+  it.each(['http://169.254.169.254/', 'file:///feed.xml'])('bloquea un salto a %s', async (location) => {
+    doFetch.mockResolvedValueOnce(new Response(null, { status: 302, headers: { location } }));
+    const r = await call(q(`${upstream}/entrada`));
+    expect(r.status).toBe(403);
+    expect(JSON.parse(r.body).code).toBe('blocked');
+    expect(doFetch).toHaveBeenCalledTimes(1);
+    expect(doFetch.mock.calls[0]?.[1]?.redirect).toBe('manual');
+  });
+
+  it('resuelve cinco redirecciones relativas y devuelve la URL final', async () => {
+    for (let i = 1; i <= 5; i += 1) {
+      doFetch.mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: `paso-${i}` } }));
+    }
+    doFetch.mockResolvedValueOnce(new Response('<rss/>'));
+
+    const r = await call(q(`${upstream}/blog/entrada`));
+
+    expect(r.status).toBe(200);
+    expect(r.body).toBe('<rss/>');
+    expect(decodeURIComponent(String(r.headers['x-rz-final-url']))).toBe(`${upstream}/blog/paso-5`);
+    expect(doFetch.mock.calls.map(([url]) => String(url))).toEqual(
+      ['entrada', 'paso-1', 'paso-2', 'paso-3', 'paso-4', 'paso-5'].map((path) => `${upstream}/blog/${path}`),
+    );
+  });
+
+  it('bloquea la sexta redirección', async () => {
+    doFetch.mockImplementation(async () => new Response(null, { status: 302, headers: { location: '/otra' } }));
+    const r = await call(q(`${upstream}/entrada`));
+    expect(r.status).toBe(403);
+    expect(JSON.parse(r.body)).toMatchObject({ code: 'blocked', message: expect.stringMatching(/demasiadas/) });
+    expect(doFetch).toHaveBeenCalledTimes(6);
   });
 });
