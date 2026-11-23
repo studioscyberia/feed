@@ -1,16 +1,18 @@
 /**
- * Estado de la app. La app es una puerta (D63): no guarda nada de nadie fuera de esta pestaña.
+ * Estado de la app. Tauri conserva el perfil local y el navegador lo mantiene en memoria.
  * Todo lo que importa vive en la sesión del perfil; aquí solo está lo que la pantalla necesita.
  */
 import type { BackupStatus, Mark, WorldManifest } from '../contracts';
 import { LocalCollectorTransport } from '../collector/transport';
 import { TauriTransport } from '../collector/tauri-transport';
-import { ProfileSession } from '../profile/session';
+import { openFeedProfile, type ProfileSession } from '../profile/session';
 import { deriveTokens, DEFAULT_COLOR } from '../world/tokens';
+import { errorDetail, openAutosavedFeed, type AutosaveNotice } from './autosave';
+import { t } from './i18n';
 
 export type View = 'feed' | 'territory' | 'publish';
 
-const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 export const transport = inTauri ? new TauriTransport() : new LocalCollectorTransport('');
 export const nowIso = (): string => new Date().toISOString();
 
@@ -24,6 +26,10 @@ class AppState {
   flash = $state<string | null>(null);
   colors = $state(deriveTokens({ kind: 'color', value: DEFAULT_COLOR } as Mark).colors);
   title = $state('');
+  persistent = $state(false);
+  profileNotice = $state<string | null>(null);
+  autosaveError = $state<string | null>(null);
+  startupError = $state<string | null>(null);
 
   backup = $derived.by<BackupStatus | null>(() => {
     void this.tick;
@@ -42,6 +48,42 @@ class AppState {
 
   say(message: string): void {
     this.flash = message;
+  }
+
+  async start(): Promise<void> {
+    if (this.session) return;
+    if (inTauri) {
+      try {
+        const { tauriProfileFiles, saveOnTauriClose, setFeedWindowTitle } = await import('./tauri-autosave');
+        void setFeedWindowTitle(t('app.name')).catch((error: unknown) => {
+          this.startupError = t('app.title.failed', { detail: errorDetail(error) });
+        });
+        const autosave = await openAutosavedFeed(tauriProfileFiles, (notice) => this.reportAutosave(notice), nowIso);
+        try {
+          await saveOnTauriClose(autosave.flush);
+        } catch (error) {
+          autosave.dispose();
+          throw error;
+        }
+        this.persistent = true;
+        this.session = autosave.session;
+        return;
+      } catch (error) {
+        this.startupError = t('app.autosave.unavailable', { detail: errorDetail(error) });
+      }
+    }
+    const session = await openFeedProfile(nowIso);
+    // La receta de fábrica no cuenta como un cambio de la persona.
+    session.markSaved();
+    this.session = session;
+  }
+
+  private reportAutosave(notice: AutosaveNotice): void {
+    if (notice.kind === 'corrupt') {
+      this.profileNotice = t('app.autosave.corrupt', { filename: notice.filename, detail: notice.detail });
+    } else {
+      this.autosaveError = notice.kind === 'save-error' ? t('app.autosave.failed', { detail: notice.detail }) : null;
+    }
   }
 
   async enter(session: ProfileSession, words: string[] | null = null): Promise<void> {

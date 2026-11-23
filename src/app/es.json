@@ -1,7 +1,13 @@
 {
-  "app.name": "Feed rizomático",
+  "app.name": "Feed",
   "app.skip": "Saltar al contenido",
-  "app.unsaved.leave": "Tienes cambios sin guardar en una maleta.",
+  "app.autosave.local": "Tus fuentes se guardan solas en este equipo.",
+  "app.autosave.volatile": "Esta ventana no guarda nada: al cerrarla se pierden tus fuentes.",
+  "app.autosave.failed": "No se pudo guardar el perfil. Motivo: {detail}",
+  "app.autosave.unavailable": "El guardado automático no está disponible en esta ventana. Motivo: {detail}",
+  "app.autosave.corrupt": "No se pudo abrir el perfil. El archivo original se conservó como {filename} y se abrió un feed vacío. Motivo: {detail}",
+  "app.autosave.copy-exists": "Ya existe una copia llamada {filename}. El archivo original se conservó en su lugar.",
+  "app.title.failed": "No se pudo cambiar el título de la ventana. Motivo: {detail}",
 
   "door.title": "Tu mundo, en un archivo que llevas contigo",
   "door.intro": "Aquí no hay cuenta ni registro. Tu perfil vive en esta pestaña mientras lo usas y se guarda en un archivo (una maleta, con extensión .mundo) que queda en tu equipo.",

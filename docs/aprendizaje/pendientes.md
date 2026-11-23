@@ -19,5 +19,6 @@ Orden sugerido: de lo que más te enseña del proyecto a lo menos.
 | 11 | `src/stores/bundle.ts` · `DEFAULT_LIMITS` | Los tres límites de la revisión de entrada. | 20 000 archivos, 200 MB en total, 50 MB por archivo. |
 | 12 | `src/contracts/perfil.ts` · `LAYOUT` | Los nombres de las carpetas del perfil (ya existía como `TODO(human)` del diseño). | En inglés, como pediste. Cambiarlos tras M0 exige migración. |
 | 13 | `src/collector/feed-xml.ts` · `pickDiscoveredFeed` | Qué feed seguir cuando una página anuncia varios. | Elige el primero en el orden del documento. Puedes probar preferencias por formato o por título. |
+| 14 | `src/app/autosave.ts` · `onCorruptProfile` | Cómo recuperar el arranque si el perfil local no se puede abrir. | Renombra la maleta con la fecha, avisa y abre un feed vacío. La copia original queda disponible. |
 
 No hay notas en `docs/aprendizaje/<tarea>.md` todavía: las crearás al reescribir cada pieza.

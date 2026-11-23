@@ -7,6 +7,9 @@
   ],
   "permissions": [
     "core:path:default",
+    "core:event:allow-listen",
+    "core:window:allow-destroy",
+    "core:window:allow-set-title",
     {
       "identifier": "http:default",
       "allow": [
@@ -18,7 +21,8 @@
       "identifier": "fs:allow-mkdir",
       "allow": [
         { "path": "$APPDATA/maletas" },
-        { "path": "$APPDATA/maletas/**" }
+        { "path": "$APPDATA/maletas/**" },
+        { "path": "$APPDATA/feed" }
       ]
     },
     {
@@ -27,15 +31,27 @@
     },
     {
       "identifier": "fs:allow-read-file",
-      "allow": [{ "path": "$APPDATA/maletas/**" }]
+      "allow": [{ "path": "$APPDATA/maletas/**" }, { "path": "$APPDATA/feed/perfil.mundo" }]
     },
     {
       "identifier": "fs:allow-write-file",
-      "allow": [{ "path": "$APPDATA/maletas/**" }]
+      "allow": [{ "path": "$APPDATA/maletas/**" }, { "path": "$APPDATA/feed/perfil.mundo.tmp" }]
     },
     {
       "identifier": "fs:allow-exists",
-      "allow": [{ "path": "$APPDATA/maletas" }]
+      "allow": [
+        { "path": "$APPDATA/maletas" },
+        { "path": "$APPDATA/feed/perfil.mundo" },
+        { "path": "$APPDATA/feed/perfil.danado-*.mundo" }
+      ]
+    },
+    {
+      "identifier": "fs:allow-rename",
+      "allow": [
+        { "path": "$APPDATA/feed/perfil.mundo.tmp" },
+        { "path": "$APPDATA/feed/perfil.mundo" },
+        { "path": "$APPDATA/feed/perfil.danado-*.mundo" }
+      ]
     },
     {
       "identifier": "fs:allow-stat",

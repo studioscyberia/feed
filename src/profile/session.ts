@@ -19,6 +19,7 @@ import { packBundle, unpackBundle, BUNDLE_EXTENSION } from '../stores/bundle';
 import { deriveTokens } from '../world/tokens';
 
 export const APP = { app: 'feed-rizomatico', version: '0.0.1' } as const;
+const defaultDecay = (): ProfileManifest['decay'] => ({ sedimentDays: 30, territoryDays: null });
 
 export class ProfileSession {
   private savedVersion: number;
@@ -64,8 +65,8 @@ export class ProfileSession {
     return { blob, filename: `mundo-${now.slice(0, 10)}${BUNDLE_EXTENSION}`, files };
   }
 
-  markSaved(): void {
-    this.savedVersion = this.store.version;
+  markSaved(version = this.store.version): void {
+    this.savedVersion = version;
   }
 
   /** En un equipo ajeno no queda nada: la copia de trabajo está en memoria, así que cerrar la suelta. */
@@ -106,7 +107,7 @@ export async function createProfile(opts: CreateOptions): Promise<Created> {
     created: now,
     writtenBy: { ...APP },
     mirrors: [],
-    decay: { sedimentDays: 30, territoryDays: null },
+    decay: defaultDecay(),
   };
   const tokens = { ...deriveTokens(opts.mark), title: name };
   const world: WorldManifest = {
@@ -132,6 +133,27 @@ export async function createProfile(opts: CreateOptions): Promise<Created> {
   // Un perfil recién creado todavía no tiene maleta: queda "pendiente" hasta que la persona la guarde.
   const signer = await unlockKeyring(keyring, opts.passphrase, clock);
   return { session: new ProfileSession(store, manifest, keyring, 'own', signer, clock), words: seedToWords(seed) };
+}
+
+/** Abre un perfil local dedicado al feed. */
+export async function openFeedProfile(clock: () => string = () => new Date().toISOString()): Promise<ProfileSession> {
+  const now = clock();
+  const store = new MemoryStore(clock);
+  const manifest: ProfileManifest = {
+    schema: SCHEMA_VERSION,
+    modules: ['feed'],
+    id: newNodeId(),
+    created: now,
+    writtenBy: { ...APP },
+    mirrors: [],
+    decay: defaultDecay(),
+  };
+  const recipe = storedFrom(starterRecipe(newNodeId(), now));
+  await store.apply([
+    { op: 'put', path: LAYOUT.manifest, data: json(manifest) },
+    { op: 'put', path: recipe.path, data: codec.serialize(recipe) },
+  ]);
+  return new ProfileSession(store, manifest, null, 'own', null, clock);
 }
 
 export class OpenError extends Error {
