@@ -5,6 +5,7 @@
   import type { Entry, NodeBase, SedimentItem } from '../contracts';
   import WhyLine from './WhyLine.svelte';
   import { t } from './i18n';
+  import { formatDuration, timeAgo } from './time';
 
   let url = $state('');
   let name = $state('');
@@ -15,6 +16,7 @@
   let view = $state.raw<EditionView | null>(null);
   let states = $state.raw<Awaited<ReturnType<typeof sourceStates>>>([]);
   let retained = $state<string | null>(null);
+  let now = $state(new Date());
 
   function newSeed(): string {
     return crypto.getRandomValues(new Uint32Array(2)).join('-');
@@ -31,6 +33,11 @@
   $effect(() => {
     void app.session;
     void load();
+  });
+
+  $effect(() => {
+    const timer = setInterval(() => { now = new Date(); }, 60_000);
+    return () => clearInterval(timer);
   });
 
   const sourceTitle = (id: string): string => view?.sources.get(id as never)?.title ?? '?';
@@ -167,14 +174,31 @@
             {#each block.entries as entry (refKey(entry.ref))}
               {@const item = itemOf(entry)}
               {#if item}
-                <li class="entry">
-                  <h3>{item.title}</h3>
-                  <p class="meta">{t('feed.entry.from', { source: sourceTitle(item.source) })}{item.published ? ` · ${item.published.slice(0, 10)}` : ''}{item.author ? ` · ${item.author}` : ''}</p>
-                  {#if item.summary}<p>{item.summary}</p>{/if}
-                  <WhyLine route={entry.why.route} {sourceTitle} />
-                  <div class="row">
-                    <button class="primary" title={t('feed.entry.retain.hint')} onclick={() => retain(item)}>{t('feed.entry.retain')}</button>
-                    {#if item.url}<a class="button" href={item.url} target="_blank" rel="noopener noreferrer">{t('feed.entry.open')}</a>{/if}
+                {@const thumbnail = item.media?.find((media) => media.mediaType?.startsWith('image/') && media.url.startsWith('https://'))}
+                {@const published = item.published}
+                {@const age = published ? timeAgo(published, now) : ''}
+                {@const seconds = item.extra?.durationSeconds}
+                {@const duration = typeof seconds === 'number' ? formatDuration(seconds) : ''}
+                <li class="entry" class:illustrated={thumbnail}>
+                  {#if thumbnail}
+                    <!-- Amenaza 12: el servidor de la imagen ve la IP al cargarla.
+                         La carga diferida espera a que se acerque a la vista y no-referrer omite la página de origen. -->
+                    <img class="thumbnail" src={thumbnail.url} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
+                  {/if}
+                  <div class="entry-content">
+                    <h3>{item.title}</h3>
+                    <p class="meta">
+                      {t('feed.entry.from', { source: sourceTitle(item.source) })}
+                      {#if published && age} · <time datetime={published} title={when(published)}>{age}</time>{/if}
+                      {#if duration}{` · ${t('feed.entry.duration', { duration })}`}{/if}
+                      {item.author ? ` · ${item.author}` : ''}
+                    </p>
+                    {#if item.summary}<p>{item.summary}</p>{/if}
+                    <WhyLine route={entry.why.route} {sourceTitle} />
+                    <div class="row">
+                      <button class="primary" title={t('feed.entry.retain.hint')} onclick={() => retain(item)}>{t('feed.entry.retain')}</button>
+                      {#if item.url}<a class="button" href={item.url} target="_blank" rel="noopener noreferrer">{t('feed.entry.open')}</a>{/if}
+                    </div>
                   </div>
                 </li>
               {/if}
@@ -200,6 +224,12 @@
 <style>
   .editions { display: grid; gap: 1rem; margin-top: 0.8rem; }
   .entry { padding: 1rem; border: 2px solid var(--muted); border-radius: 0.6rem; }
+  .illustrated { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
+  .entry-content { overflow-wrap: anywhere; }
+  .thumbnail { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 0.3rem; }
+  @media (max-width: 420px) {
+    .illustrated { grid-template-columns: minmax(0, 1fr); }
+  }
   .entry h3 { margin: 0 0 0.2rem; font: 700 1.15rem var(--display); }
   .entry p { margin: 0.35rem 0; }
   .meta { color: var(--muted); font-size: 0.9rem; }

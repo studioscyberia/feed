@@ -21,7 +21,7 @@ describe('catálogo de textos', () => {
     for (const code of ['corrupt', 'bad-path', 'too-large', 'too-many-files', 'unknown-schema']) expect(hasKey(`door.error.bundle.${code}`)).toBe(true);
     for (const code of ['no-profile', 'unknown-schema']) expect(hasKey(`door.error.open.${code}`)).toBe(true);
     for (const code of ['unsigned', 'private-reference', 'third-party-media', 'no-license', 'no-contact']) expect(hasKey(`publish.issue.${code}`)).toBe(true);
-    for (const key of ['why.novelty.source', 'why.novelty.recent', 'why.interval.own-world']) expect(hasKey(key)).toBe(true);
+    for (const key of ['why.novelty.source', 'why.novelty.recent', 'why.novelty.recent.undated', 'why.interval.own-world']) expect(hasKey(key)).toBe(true);
   });
 
   it('sustituye argumentos', () => {

@@ -11,12 +11,16 @@
     "beforeBuildCommand": "pnpm build"
   },
   "app": {
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' ipc: https://ipc.localhost; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    },
     "windows": [
       {
         "label": "main",
         "title": "Feed rizomático (prototipo)",
         "width": 800,
         "height": 600,
+        "useHttpsScheme": true,
         "resizable": true,
         "fullscreen": false
       }

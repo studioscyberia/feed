@@ -115,6 +115,8 @@
   "feed.edition.allretained": "Retuviste todo lo que había. Actualiza para ver si hay algo nuevo.",
   "feed.entry.why": "Aparece porque",
   "feed.entry.from": "De {source}",
+  "feed.entry.now": "ahora mismo",
+  "feed.entry.duration": "Duración {duration}",
   "feed.entry.open": "Abrir el original",
   "feed.entry.retain": "Retener",
   "feed.entry.retain.hint": "Guardarla en tu territorio, donde no caduca",
@@ -125,6 +127,7 @@
 
   "why.novelty.source": "viene de una fuente que tú sigues: {source}",
   "why.novelty.recent": "está entre lo más reciente (del {when})",
+  "why.novelty.recent.undated": "está entre las últimas entradas recolectadas",
   "why.interval.own-world": "es algo que retuviste antes y vuelve a pasar por aquí",
 
   "territory.title": "Lo que retuve",

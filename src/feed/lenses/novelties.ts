@@ -35,7 +35,9 @@ export const novelties: Lens<NoveltiesParams> = {
           lens: 'novelties' as const,
           route: [
             { key: 'why.novelty.source', through: i.source },
-            { key: 'why.novelty.recent', args: { when: (i.published ?? i.retrieved).slice(0, 10) } },
+            i.published
+              ? { key: 'why.novelty.recent', args: { when: i.published.slice(0, 10) } }
+              : { key: 'why.novelty.recent.undated' },
           ],
         },
       }));

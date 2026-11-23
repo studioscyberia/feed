@@ -29,7 +29,7 @@ const parser = new XMLParser({
   parseAttributeValue: false,
   trimValues: true,
   processEntities: true,
-  isArray: (name) => ['item', 'entry', 'link', 'category', 'author'].includes(name),
+  isArray: (name) => ['item', 'entry', 'link', 'category', 'author', 'media:group', 'media:thumbnail', 'media:content', 'enclosure'].includes(name),
 });
 
 type Node = Record<string, unknown>;
@@ -62,6 +62,74 @@ function absolute(href: string, base: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+type EntryImage = NonNullable<SedimentItem['media']>[number];
+const imageType = (value: unknown) => {
+  const type = text(value).toLowerCase();
+  return type.startsWith('image/') ? type : undefined;
+};
+
+function imageRef(href: unknown, base: string, mediaType = 'image/*'): EntryImage | undefined {
+  const url = typeof href === 'string' && href.trim() ? absolute(href, base) : undefined;
+  return url ? { url, mediaType, alt: '' } : undefined;
+}
+
+function xmlNodes(value: unknown): Node[] {
+  return Array.isArray(value) ? value.filter((node): node is Node => node !== null && typeof node === 'object') : [];
+}
+
+function parseDuration(value: string, allowClock = false): number | undefined {
+  let seconds: number;
+  if (/^\d+$/.test(value)) {
+    seconds = Number(value);
+  } else if (allowClock && /^\d+(?::[0-5]?\d){1,2}$/.test(value)) {
+    seconds = value.split(':').reduce((total, part) => total * 60 + Number(part), 0);
+  } else {
+    return undefined;
+  }
+  return seconds > 0 && seconds <= 48 * 3600 ? seconds : undefined;
+}
+
+function xmlMedia(entry: Node, base: string) {
+  const containers = [entry, ...xmlNodes(entry['media:group'])];
+  const contents = containers.flatMap((node) => xmlNodes(node['media:content']));
+  const thumbnails = [...containers, ...contents].flatMap((node) => xmlNodes(node['media:thumbnail']));
+  let image: EntryImage | undefined;
+  let bestWidth = -1;
+  for (const thumb of thumbnails) {
+    const candidate = imageRef(thumb['@_url'], base);
+    const width = Number(thumb['@_width']);
+    const rank = Number.isFinite(width) && width > 0 ? width : 0;
+    if (candidate && rank > bestWidth) {
+      image = candidate;
+      bestWidth = rank;
+    }
+  }
+
+  for (const content of contents) {
+    if (image) break;
+    const type = imageType(content['@_type']);
+    if (type || text(content['@_medium']).toLowerCase() === 'image') {
+      image = imageRef(content['@_url'], base, type);
+    }
+  }
+  const enclosures = [
+    ...xmlNodes(entry.enclosure),
+    ...xmlNodes(entry.link).filter((link) => link['@_rel'] === 'enclosure'),
+  ];
+  for (const enclosure of enclosures) {
+    if (image) break;
+    const type = imageType(enclosure['@_type']);
+    if (type) image = imageRef(enclosure['@_url'] ?? enclosure['@_href'], base, type);
+  }
+
+  let durationSeconds = parseDuration(text(entry['itunes:duration']), true);
+  for (const content of contents) {
+    if (durationSeconds !== undefined) break;
+    durationSeconds = parseDuration(text(content['@_duration']));
+  }
+  return { image, durationSeconds };
 }
 
 type DiscoveredFeed = { url: string; type: string; title?: string };
@@ -158,7 +226,18 @@ function checkHttpStatus(status: number): void {
   if (status >= 400) throw Object.assign(new Error(`La fuente respondió ${status}`), { code: 'http' as const });
 }
 
-function build(source: SourceNode, ctx: CollectContext, raw: { id: string; title: string; url?: string | undefined; html: string; summaryHtml: string; author?: string | undefined; published?: string | undefined; lang?: string | undefined }): SedimentItem {
+function build(source: SourceNode, ctx: CollectContext, raw: {
+  id: string;
+  title: string;
+  url?: string | undefined;
+  html: string;
+  summaryHtml: string;
+  author?: string | undefined;
+  published?: string | undefined;
+  lang?: string | undefined;
+  image?: EntryImage | undefined;
+  durationSeconds?: number | undefined;
+}): SedimentItem {
   const full = clip(htmlToText(raw.html || raw.summaryHtml), ctx.maxTextChars);
   const summary = clip(htmlToText(raw.summaryHtml || raw.html), 500);
   return {
@@ -173,6 +252,8 @@ function build(source: SourceNode, ctx: CollectContext, raw: { id: string; title
     ...(raw.published ? { published: raw.published } : {}),
     retrieved: ctx.now,
     ...(raw.lang ? { lang: raw.lang } : {}),
+    ...(raw.image ? { media: [raw.image] } : {}),
+    ...(raw.durationSeconds ? { extra: { durationSeconds: raw.durationSeconds } } : {}),
     transport: ctx.transport.kind,
   };
 }
@@ -195,6 +276,7 @@ function fromRss(source: SourceNode, ctx: CollectContext, channel: Node, base: s
       author: text(it['dc:creator']) || text(it.author),
       published: isoDate(it.pubDate) ?? isoDate(it['dc:date']),
       lang: text(channel.language).slice(0, 2).toLowerCase() || undefined,
+      ...xmlMedia(it, base),
     });
   });
   return { items, state: ctx.state, title: htmlToText(text(channel.title)) };
@@ -216,8 +298,10 @@ function fromAtom(source: SourceNode, ctx: CollectContext, feed: Node, base: str
       html: text(it.content),
       summaryHtml: text(it.summary),
       author: author ? text(author.name) : undefined,
+      // Muchos Atom (xkcd, GitHub, Wikipedia) solo traen `updated`: una fecha aproximada es mejor que ninguna.
       published: isoDate(it.published) ?? isoDate(it.updated),
       lang: text(feed['@_xml:lang']).slice(0, 2).toLowerCase() || undefined,
+      ...xmlMedia(it, base),
     });
   });
   return { items, state: ctx.state, title: htmlToText(text(feed.title)) };
@@ -237,6 +321,7 @@ function fromJsonFeed(source: SourceNode, ctx: CollectContext, feed: Node, base:
       author: text(author) || undefined,
       published: isoDate(it.date_published),
       lang: text(it.language ?? feed.language).slice(0, 2).toLowerCase() || undefined,
+      image: imageRef(it.image, base) ?? imageRef(it.banner_image, base),
     });
   });
   return { items, state: ctx.state, title: text(feed.title) };

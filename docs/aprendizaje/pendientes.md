@@ -20,5 +20,6 @@ Orden sugerido: de lo que más te enseña del proyecto a lo menos.
 | 12 | `src/contracts/perfil.ts` · `LAYOUT` | Los nombres de las carpetas del perfil (ya existía como `TODO(human)` del diseño). | En inglés, como pediste. Cambiarlos tras M0 exige migración. |
 | 13 | `src/collector/feed-xml.ts` · `pickDiscoveredFeed` | Qué feed seguir cuando una página anuncia varios. | Elige el primero en el orden del documento. Puedes probar preferencias por formato o por título. |
 | 14 | `src/app/autosave.ts` · `onCorruptProfile` | Cómo recuperar el arranque si el perfil local no se puede abrir. | Renombra la maleta con la fecha, avisa y abre un feed vacío. La copia original queda disponible. |
+| 15 | `src/app/time.ts` · `relativeUnit` | Cuándo cambiar de días a semanas, meses y años. | Semana desde 7 días, mes desde 30 y año desde 365. Prueba qué se lee mejor con fechas de calendario o dejando todo en días. |
 
 No hay notas en `docs/aprendizaje/<tarea>.md` todavía: las crearás al reescribir cada pieza.

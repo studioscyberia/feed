@@ -37,6 +37,14 @@ describe('plegar', () => {
     }
   });
 
+  it('la fecha de recolección solo ordena las entradas sin fecha de publicación', () => {
+    const lens = fold(input([items[0]!, item(5)]), defaultLenses).blocks[0]!;
+    if (lens.kind !== 'lens') throw new Error();
+    expect(lens.entries[0]!.ref).toMatchObject({ key: 'k5' });
+    expect(lens.entries[0]!.why.route).toContainEqual({ key: 'why.novelty.recent.undated' });
+    expect(JSON.stringify(lens.entries[0]!.why.route)).not.toContain(NOW.slice(0, 10));
+  });
+
   it('sin sedimento no falla: la edición trae un intervalo y un bloque vacío', () => {
     const e = fold(input([]), defaultLenses);
     expect(e.blocks.map((b) => b.kind)).toEqual(['lens', 'interval']);

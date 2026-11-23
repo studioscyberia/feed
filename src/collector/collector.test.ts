@@ -35,6 +35,92 @@ describe('conector de feeds', () => {
   const src = newSource(newNodeId(), 'https://ejemplo.test/rss', undefined, NOW);
   const ctx = (): CollectContext => ({ transport: new FakeTransport({}), state: { source: src.id, seen: [] }, now: NOW, maxTextChars: 8000 });
   const bytes = (s: string) => new TextEncoder().encode(s);
+  const parse = (body: string) => parseFeed(src, ctx(), bytes(body), src.url).items[0]!;
+  const rss = (fields: string) => parse(`<rss><channel><item><title>Entrada</title>${fields}</item></channel></rss>`);
+  const json = (fields: Record<string, string>) =>
+    parse(JSON.stringify({ version: 'https://jsonfeed.org/version/1.1', items: [{ id: '1', ...fields }] }));
+
+  it('lee la miniatura de 480 px de Atom de YouTube y omite métricas y duración', () => {
+    const item = parse(`<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+      <entry><id>yt:video:ID</id><title>Video</title><published>2026-11-22T18:01:40+00:00</published>
+        <media:group>
+          <media:title>Video</media:title>
+          <media:content url="https://www.youtube.com/v/ID?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+          <media:thumbnail url="https://i2.ytimg.com/vi/ID/hqdefault.jpg" width="480" height="360"/>
+          <media:community><media:starRating count="509" average="5.00"/><media:statistics views="11586"/></media:community>
+        </media:group>
+      </entry>
+    </feed>`);
+    expect(item.media).toEqual([{ url: 'https://i2.ytimg.com/vi/ID/hqdefault.jpg', mediaType: 'image/*', alt: '' }]);
+    expect(item.published).toBe('2026-11-22T18:01:40.000Z');
+    expect(item.extra).toBeUndefined();
+    expect(JSON.stringify(item)).not.toMatch(/starRating|views|11586/);
+  });
+
+  it('Atom usa la fecha de actualización cuando no hay fecha de publicación', () => {
+    expect(parse('<feed><entry><id>1</id><updated>2026-11-22T18:01:40Z</updated></entry></feed>').published).toBe('2026-11-22T18:01:40.000Z');
+  });
+
+  it('Atom prefiere la fecha de publicación a la de actualización', () => {
+    const item = parse('<feed><entry><id>1</id><published>2026-11-20T10:00:00Z</published><updated>2026-11-23T06:41:39Z</updated></entry></feed>');
+    expect(item.published).toBe('2026-11-20T10:00:00.000Z');
+  });
+
+  it('prioriza la miniatura válida más ancha de RSS dentro o fuera de un grupo', () => {
+    const item = rss(`
+      <media:thumbnail url="/menor.jpg" width="96"/>
+      <media:thumbnail url="javascript:alert(1)" width="999"/>
+      <media:group><media:thumbnail url="/mayor.jpg" width="480"/></media:group>
+      <media:content url="/otra.png" type="image/png" width="1024"/>
+    `);
+    expect(item.media).toEqual([{ url: 'https://ejemplo.test/mayor.jpg', mediaType: 'image/*', alt: '' }]);
+  });
+
+  it.each([
+    ['<media:group><media:content url="/foto.png" medium="image"/></media:group>', 'image/*'],
+    ['<media:content url="/foto.png" type="image/png"/><enclosure url="/otra.jpg" type="image/jpeg"/>', 'image/png'],
+    ['<enclosure url="/audio.mp3" type="audio/mpeg"/><enclosure url="/foto.png" type="image/png"/>', 'image/png'],
+  ])('encuentra una imagen de RSS en %s', (fields, mediaType) => {
+    expect(rss(fields).media).toEqual([{ url: 'https://ejemplo.test/foto.png', mediaType, alt: '' }]);
+  });
+
+  it('lee enlaces enclosure de tipo imagen en Atom', () => {
+    expect(parse('<feed><entry><id>1</id><link rel="enclosure" href="/foto.png" type="image/png"/></entry></feed>').media)
+      .toEqual([{ url: 'https://ejemplo.test/foto.png', mediaType: 'image/png', alt: '' }]);
+  });
+
+  it('prefiere image a banner_image en JSON Feed y omite direcciones inválidas', () => {
+    expect(json({ image: '/foto.png', banner_image: '/portada.png' }).media)
+      .toEqual([{ url: 'https://ejemplo.test/foto.png', mediaType: 'image/*', alt: '' }]);
+    expect(json({ image: 'data:image/png;base64,AA', banner_image: '/portada.png' }).media?.[0]?.url)
+      .toBe('https://ejemplo.test/portada.png');
+    expect(json({ image: 'javascript:alert(1)' }).media).toBeUndefined();
+  });
+
+  it('mantiene las entradas sin imagen y descarta esquemas ajenos a HTTP y HTTPS', () => {
+    expect(rss('').media).toBeUndefined();
+    expect(rss('<media:thumbnail url=" "/><media:thumbnail url="javascript:alert(1)"/><enclosure url="data:image/png;base64,AA" type="image/png"/>').media).toBeUndefined();
+    expect(rss('<media:thumbnail url="http://ejemplo.test/foto.png"/>').media?.[0]?.url).toBe('http://ejemplo.test/foto.png');
+  });
+
+  it.each([
+    ['3600', 3600], ['45:12', 2712], ['01:02:03', 3723], ['48:00:00', 172800],
+  ])('lee la duración de iTunes %s en segundos', (value, durationSeconds) => {
+    expect(rss(`<itunes:duration>${value}</itunes:duration><media:content duration="50"/>`).extra).toEqual({ durationSeconds });
+  });
+
+  it('usa los segundos del contenido del grupo si iTunes no da una duración válida', () => {
+    expect(rss('<itunes:duration>inválida</itunes:duration><media:group><media:content duration="507"/></media:group>').extra)
+      .toEqual({ durationSeconds: 507 });
+  });
+
+  it.each(['-1', '0', 'algo', '45:90', '1:70:00', '48:00:01', '172801', '0x10', '5.5'])('omite una duración absurda (%s)', (value) => {
+    expect(rss(`<itunes:duration>${value}</itunes:duration><media:content duration="${value}"/>`).extra).toBeUndefined();
+  });
+
+  it('el atributo duration solo admite segundos', () => {
+    expect(rss('<media:content duration="8:27"/>').extra).toBeUndefined();
+  });
 
   it('lee RSS: título, enlace absoluto, autor, fecha y texto sin marcado', () => {
     const r = parseFeed(src, ctx(), bytes(RSS), 'https://ejemplo.test/rss');
