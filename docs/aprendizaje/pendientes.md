@@ -24,5 +24,6 @@ Orden sugerido: de lo que más te enseña del proyecto a lo menos.
 | 16 | `src/collector/backfill.ts` · `backfillFields` | Qué campos de una entrada guardada pueden completarse con lo que acaba de llegar. | Rellena miniatura, duración y fecha de publicación solo cuando faltan. Conserva los valores guardados y los demás campos de `extra`. |
 | 17 | `src/collector/url-policy.ts` · `allowFeedUrl` | Cómo manejar nombres que resuelven a direcciones privadas. | Filtra nombres locales e IP privadas escritas en la dirección. La resolución DNS queda pendiente. |
 | 18 | `src/collector/probe-candidates.ts` · `probeCandidates` | Cuántas rutas conocidas pruebas y en qué orden. | Prueba hasta seis rutas en el origen final. Menos rutas ahorran peticiones y pueden perder feeds. Puedes variar las rutas según el sitio o priorizar WordPress si la portada lo anuncia. |
+| 19 | `src/collector/feed-common.ts` · `isUsableImage` | Qué imágenes del contenido valen como portada. | Elige la primera que pasa el filtro: descarta dimensiones declaradas de hasta 16 px, clases de emoji o avatar y URL típicas de rastreo, publicidad o marcadores. |
 
 No hay notas en `docs/aprendizaje/<tarea>.md` todavía: las crearás al reescribir cada pieza.

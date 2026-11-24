@@ -2,6 +2,7 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { base64url } from '@scure/base';
 import type { FetchRequest, SedimentItem, SourceState } from '../contracts';
+import { decodeEntities } from './text';
 import { allowFeedUrl } from './url-policy';
 
 export class FeedParseError extends Error {}
@@ -47,4 +48,97 @@ export function imageRef(href: unknown, base?: string, mediaType = 'image/*'): E
   const url = publicFeedUrl(href, base);
   if (url?.protocol !== 'https:') return undefined;
   return { url: url.href, mediaType, alt: '' };
+}
+
+const HTML_RAW_TEXT = new Set(['script', 'style', 'title', 'textarea']);
+const DISCOVERY_ATTRIBUTES = new Set(['rel', 'type', 'href', 'title']);
+const IMAGE_ATTRIBUTES = new Set(['src', 'data-src', 'data-lazy-src', 'data-original', 'srcset', 'width', 'height', 'class', 'alt']);
+const IMAGE_URL_MARKER = /\/emoji\/|gravatar\.com|\/avatar|1x1|pixel|spacer|blank\.gif|\/ads\/|doubleclick/i;
+
+export function* tagAttributes(html: string, wanted: 'base' | 'link' | 'img', headOnly = false): Generator<Map<string, string>> {
+  const wantedAttrs = wanted === 'img' ? IMAGE_ATTRIBUTES : DISCOVERY_ATTRIBUTES;
+  const tags = /<!--|<([a-z][a-z0-9:-]*)(?=[\t\n\f\r />])|<(\/head)(?=[\t\n\f\r >])/gi;
+  // La marca «y» exige continuar en el cursor. Un «<» fuera de comillas deja
+  // atrás la etiqueta incompleta y permite buscar la siguiente sin retroceder.
+  const tagParts = /[^<>"']+|"[^"]*(?:"|$)|'[^']*(?:'|$)|>/y;
+  const attributes = /([^\t\n\f\r "'<>/=]+)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)"|'([^']*)'|([^\t\n\f\r "'`=<>]+)))?/g;
+  let tag: RegExpExecArray | null;
+  while ((tag = tags.exec(html))) {
+    const name = tag[1]?.toLowerCase();
+    if (headOnly && (tag[2] || name === 'body' || name === 'frameset')) return;
+    if (tag[2]) continue;
+    if (!name) {
+      const end = html.indexOf('-->', tags.lastIndex);
+      tags.lastIndex = end === -1 ? html.length : end + 3;
+      continue;
+    }
+    const start = tags.lastIndex;
+    tagParts.lastIndex = start;
+    let part: RegExpExecArray | null;
+    while ((part = tagParts.exec(html)) && part[0] !== '>') tags.lastIndex = tagParts.lastIndex;
+    if (!part) continue;
+    const endOfAttributes = tags.lastIndex;
+    tags.lastIndex = tagParts.lastIndex;
+
+    if (HTML_RAW_TEXT.has(name)) {
+      const end = new RegExp(`</${name}[\\t\\n\\f\\r ]*>`, 'gi');
+      end.lastIndex = tags.lastIndex;
+      tags.lastIndex = end.exec(html) ? end.lastIndex : html.length;
+      continue;
+    }
+    if (name !== wanted) continue;
+
+    const attrs = new Map<string, string>();
+    for (const [, attr, double, single, unquoted] of html.slice(start, endOfAttributes).matchAll(attributes)) {
+      const key = attr!.toLowerCase();
+      if (!wantedAttrs.has(key)) continue;
+      if (!attrs.has(key)) attrs.set(key, decodeEntities(double ?? single ?? unquoted ?? ''));
+    }
+    yield attrs;
+  }
+}
+
+function isUsableImage(img: { src: string; width?: number; height?: number; className?: string; alt?: string }): boolean {
+  /* TODO(human): Subir el tamaño mínimo puede descartar portadas pequeñas legítimas.
+   * Preferir imágenes con alt puede dar prioridad a texto alternativo de relleno.
+   * Elegir el mayor ancho declarado en vez de la primera puede seleccionar un banner. */
+  if ((img.width ?? Infinity) <= 16 || (img.height ?? Infinity) <= 16) return false;
+  if (/emoji|wp-smiley|avatar/i.test(img.className ?? '')) return false;
+  return !IMAGE_URL_MARKER.test(img.src);
+}
+
+function firstSrcsetUrl(value: string): string {
+  const [url = ''] = value.trimStart().split(/[\t\n\f\r ]/, 1);
+  // Las comas internas pueden pertenecer a la URL. Las del final separan candidatos.
+  let end = url.length;
+  while (url[end - 1] === ',') end -= 1;
+  return url.slice(0, end);
+}
+
+export function firstContentImage(html: string, baseUrl: string): { url: string; mediaType: 'image/*'; alt: '' } | undefined {
+  let count = 0;
+  for (const attrs of tagAttributes(html, 'img')) {
+    const src = attrs.get('src')?.trim();
+    const sources = !src || src.startsWith('#') || /^data:/i.test(src) || IMAGE_URL_MARKER.test(src)
+      ? [attrs.get('data-src'), attrs.get('data-lazy-src'), attrs.get('data-original'), firstSrcsetUrl(attrs.get('srcset') ?? '')]
+      : [src];
+    const width = attrs.get('width')?.trim();
+    const height = attrs.get('height')?.trim();
+    const img = {
+      ...(width ? { width: Number(width) } : {}),
+      ...(height ? { height: Number(height) } : {}),
+      className: attrs.get('class') ?? '',
+      alt: attrs.get('alt') ?? '',
+    };
+    for (const source of sources) {
+      const href = source?.trim();
+      if (!href || href.startsWith('#')) continue;
+      const image = imageRef(href, baseUrl);
+      if (image && isUsableImage({ ...img, src: image.url })) {
+        return { url: image.url, mediaType: 'image/*', alt: '' };
+      }
+    }
+    if (++count === 40) break;
+  }
+  return undefined;
 }

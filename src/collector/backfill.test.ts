@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Passphrase, SedimentItem, WriteOp } from '../contracts';
+import { SCHEMA_VERSION, type Passphrase, type SedimentItem, type WriteOp } from '../contracts';
 import { codec, storedFrom } from '../core/codec';
 import { newNodeId } from '../core/ids';
 import { refKey } from '../feed/fold';
@@ -7,7 +7,8 @@ import { buildEdition, refresh } from '../profile/operations';
 import { createProfile } from '../profile/session';
 import { MemoryStore, putFile } from '../stores/memory';
 import { FakeTransport, NOW } from '../testkit';
-import { makeCollector, newSource, readSediment, readState, sedimentPath } from './collector';
+import { makeCollector, newSource, readSediment, readSources, readState, sedimentPath, statePath } from './collector';
+import { itemKey } from './feed-common';
 
 const url = 'https://ejemplo.test/atom';
 const image = 'https://ejemplo.test/miniatura.jpg';
@@ -55,6 +56,47 @@ describe('relleno del sedimento', () => {
     expect(saved.map((item) => item.media)).toEqual([media, media]);
     expect(saved.map((item) => item.extra?.durationSeconds)).toEqual([90, 90]);
     expect(saved.map((item) => item.published)).toEqual([published, published]);
+  });
+
+  it('rellena las 20 portadas de WordPress guardadas con la URL de la API anterior', async () => {
+    const store = new MemoryStore();
+    const legacy = 'https://ejemplo.test/wp-json/wp/v2/posts?per_page=20&_embed=wp:featuredmedia&_fields=id,date_gmt,link,title,excerpt,_links,_embedded';
+    const endpoint = legacy.replace('excerpt,', 'excerpt,content,');
+    const source = { ...newSource(newNodeId(), legacy, 'Libros', NOW), connector: 'wp-json' };
+    const stored = storedFrom(source);
+    await putFile(store, stored.path, codec.serialize(stored));
+    const previous: SedimentItem[] = Array.from({ length: 20 }, (_, index) => ({
+      v: SCHEMA_VERSION, key: itemKey(source.id, `wp:${index + 1}`), source: source.id,
+      url: `https://ejemplo.test/libros/${index + 1}`, title: `Libro ${index + 1}`,
+      retrieved: NOW, transport: 'collector',
+    }));
+    const path = sedimentPath(source.id, NOW.slice(0, 10));
+    await putFile(store, path, previous.map(jsonl).join(''));
+    await putFile(store, statePath(source.id), JSON.stringify({
+      source: source.id, seen: previous.map((item) => item.key), etag: 'posts', lastModified: 'fecha anterior',
+    }));
+    const posts = previous.map((item, index) => ({
+      id: index + 1, link: item.url, title: { rendered: item.title }, featured_media: 0,
+      content: { rendered: `<img src="https://cdn.ejemplo.test/libro-${index + 1}.jpg">` },
+    }));
+    const transport = new FakeTransport({
+      [endpoint]: { body: JSON.stringify(posts), headers: { etag: 'posts' } },
+    });
+    const collector = makeCollector({ transport });
+
+    const report = await collector.run(store, { now: nextDay, budget });
+
+    expect(transport.requests.map(({ url, conditional }) => [url, conditional])).toEqual([[endpoint, undefined]]);
+    expect(report.sources[0]).toEqual({ source: source.id, transport: 'collector', newItems: 0 });
+    expect(await readSources(store)).toMatchObject([{ id: source.id, url: endpoint }]);
+    expect(await readSediment(store)).toEqual(previous.map((item, index) => ({
+      ...item, media: [{ url: `https://cdn.ejemplo.test/libro-${index + 1}.jpg`, mediaType: 'image/*', alt: '' }],
+    })));
+
+    const apply = vi.spyOn(store, 'apply');
+    await collector.run(store, { now: nextDay, budget });
+    expect(transport.requests.slice(1)).toMatchObject([{ url: endpoint, conditional: { etag: 'posts' } }]);
+    expect(apply).not.toHaveBeenCalled();
   });
 
   it('conserva valores previos y bytes ajenos a la línea rellenada', async () => {

@@ -16,7 +16,7 @@ const FEED = 'https://ejemplo.test/feed.xml';
 const NO_FEED = 'Esta dirección es una página web y no anuncia ningún feed.';
 const HTML_AFTER_OK = 'Esta fuente devolvió una página web en lugar de su feed. Puede ser un aviso temporal: no se cambió nada.';
 const ROUTES = ['/feed/', '/rss', '/rss.xml', '/atom.xml', '/index.xml'].map((path) => new URL(path, PAGE).href);
-const wpEndpoint = (root: string) => `${root}wp/v2/posts?per_page=20&_embed=wp:featuredmedia&_fields=id,date_gmt,link,title,excerpt,_links,_embedded`;
+const wpEndpoint = (root: string) => `${root}wp/v2/posts?per_page=20&_embed=wp:featuredmedia&_fields=id,date_gmt,link,title,excerpt,content,_links,_embedded`;
 const WP = wpEndpoint('https://ejemplo.test/wp-json/');
 const budget: CollectorBudget = { maxRequests: 50, maxMs: 60_000, perHostConcurrency: 1 };
 
@@ -566,6 +566,38 @@ describe('descubrimiento ampliado', () => {
 
     expect(await readSources(store)).toMatchObject([{ url: WP, connector: 'wp-json' }]);
     expect(transport.requests.map(({ url }) => url)).toEqual([PAGE, ...ROUTES, WP]);
+  });
+
+  it('saca la portada del contenido de WordPress y conserva el resumen del extracto', async () => {
+    const cover = 'https://i1.wp.com/blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEjemplo/portada.jpg';
+    const featured = 'https://imagenes.test/destacada.jpg';
+    const data = {
+      ...post,
+      featured_media: 0,
+      excerpt: { rendered: '<p>Resumen del libro.</p>' },
+      content: { rendered: `<p>Texto completo</p><img src="${cover}">` },
+    };
+    const { store, transport } = await runPage({
+      [PAGE]: { body: page(apiLink('/wp-json/')) },
+      [WP]: posts([
+        data,
+        { ...data, id: 2, featured_media: 23, _embedded: withImage(featured) },
+        { ...data, id: 3, content: { rendered: ['<img src="/ignorada.jpg">'] } },
+        { ...data, id: 4, content: { rendered: '<img src="/sin-cerrar.jpg' } },
+        { ...data, id: 5, link: 'https://ejemplo.test/libros/otro', content: { rendered: '<img src="portada.jpg">' } },
+      ]),
+    });
+
+    const items = await readSediment(store);
+    expect(items.map((item) => item.summary)).toEqual(Array(5).fill('Resumen del libro.'));
+    expect(items.map((item) => item.text)).toEqual(Array(5).fill(undefined));
+    expect(items.map((item) => item.media)).toEqual([
+      [{ url: cover, mediaType: 'image/*', alt: '' }],
+      [{ url: featured, mediaType: 'image/*', alt: '' }],
+      undefined, undefined,
+      [{ url: 'https://ejemplo.test/libros/portada.jpg', mediaType: 'image/*', alt: '' }],
+    ]);
+    expect(new URL(transport.requests[1]!.url).searchParams.get('_fields')?.split(',')).toContain('content');
   });
 
   it('convierte fechas UTC, texto e imagen y omite datos opcionales inválidos', async () => {

@@ -31,7 +31,8 @@ export function htmlToText(html: string): string {
     .replace(/<(script|style|iframe|object|embed)[\s\S]*?<\/\1\s*>/gi, ' ')
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<\s*(br|\/p|\/div|\/li|\/h[1-6]|\/blockquote)\s*\/?>/gi, '\n')
-    .replace(/<[^>]*>/g, ' ');
+    // Consume el tramo sin cerrar de una vez y conserva su texto.
+    .replace(/<[^>]*(?:>|$)/g, (tag) => tag.endsWith('>') ? ' ' : tag);
   return decodeEntities(noBlocks)
     .replace(/[ \t\f\v ]+/g, ' ')
     .replace(/ *\n */g, '\n')

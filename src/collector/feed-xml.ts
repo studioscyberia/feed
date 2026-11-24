@@ -6,7 +6,7 @@ import { XMLParser } from 'fast-xml-parser';
 import type { CollectContext, CollectResult, Connector, SedimentItem, SourceNode, SourceState } from '../contracts';
 import { SCHEMA_VERSION } from '../contracts';
 import { t } from '../app/i18n';
-import { absolute, checkHttpStatus, FeedParseError, feedRequest, imageRef, itemKey, publicFeedUrl, type EntryImage } from './feed-common';
+import { absolute, checkHttpStatus, FeedParseError, feedRequest, firstContentImage, imageRef, itemKey, publicFeedUrl, tagAttributes, type EntryImage } from './feed-common';
 import { probeCandidates } from './probe-candidates';
 import { clip, decodeEntities, htmlToText } from './text';
 import { RequestBudgetFailure } from './transport';
@@ -25,7 +25,6 @@ const MAX_PROBES = 8;
 const MAX_ANNOUNCED_FEEDS = 2;
 const decoder = new TextDecoder('utf-8');
 const FEED_TYPES = new Set(['application/rss+xml', 'application/atom+xml', 'application/feed+json']);
-const HTML_RAW_TEXT = new Set(['script', 'style', 'title', 'textarea']);
 
 const parser = new XMLParser({
   ignoreAttributes: false,
@@ -122,48 +121,6 @@ function xmlMedia(entry: Node, base: string) {
 }
 
 type DiscoveredFeed = { url: string; type: string; title?: string };
-
-function* tagAttributes(html: string, wanted: 'base' | 'link', headOnly = false): Generator<Map<string, string>> {
-  const tags = /<!--|<([a-z][a-z0-9:-]*)(?=[\t\n\f\r />])|<(\/head)(?=[\t\n\f\r >])/gi;
-  // La marca «y» exige continuar en el cursor. Un «<» fuera de comillas deja
-  // atrás la etiqueta incompleta y permite buscar la siguiente sin retroceder.
-  const tagParts = /[^<>"']+|"[^"]*(?:"|$)|'[^']*(?:'|$)|>/y;
-  const attributes = /([^\t\n\f\r "'<>/=]+)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)"|'([^']*)'|([^\t\n\f\r "'`=<>]+)))?/g;
-  let tag: RegExpExecArray | null;
-  while ((tag = tags.exec(html))) {
-    const name = tag[1]?.toLowerCase();
-    if (headOnly && (tag[2] || name === 'body' || name === 'frameset')) return;
-    if (tag[2]) continue;
-    if (!name) {
-      const end = html.indexOf('-->', tags.lastIndex);
-      tags.lastIndex = end === -1 ? html.length : end + 3;
-      continue;
-    }
-    const start = tags.lastIndex;
-    tagParts.lastIndex = start;
-    let part: RegExpExecArray | null;
-    while ((part = tagParts.exec(html)) && part[0] !== '>') tags.lastIndex = tagParts.lastIndex;
-    if (!part) continue;
-    const endOfAttributes = tags.lastIndex;
-    tags.lastIndex = tagParts.lastIndex;
-
-    if (HTML_RAW_TEXT.has(name)) {
-      const end = new RegExp(`</${name}[\\t\\n\\f\\r ]*>`, 'gi');
-      end.lastIndex = tags.lastIndex;
-      tags.lastIndex = end.exec(html) ? end.lastIndex : html.length;
-      continue;
-    }
-    if (name !== wanted) continue;
-
-    const attrs = new Map<string, string>();
-    for (const [, attr, double, single, unquoted] of html.slice(start, endOfAttributes).matchAll(attributes)) {
-      const key = attr!.toLowerCase();
-      if (key !== 'rel' && key !== 'type' && key !== 'href' && key !== 'title') continue;
-      if (!attrs.has(key)) attrs.set(key, decodeEntities(double ?? single ?? unquoted ?? ''));
-    }
-    yield attrs;
-  }
-}
 
 export function discoverFeedLinks(html: string, baseUrl: string): DiscoveredFeed[] {
   // La primera base con href rige también los enlaces que la preceden.
@@ -266,18 +223,25 @@ function build(source: SourceNode, ctx: CollectContext, raw: {
  */
 function fromRss(source: SourceNode, ctx: CollectContext, channel: Node, base: string): FeedCollectResult {
   const items = ((channel.item as Node[] | undefined) ?? []).map((it) => {
-    const link = absolute(text(it.link), base);
+    const href = text(it.link);
+    const link = absolute(href, base);
     const guid = text(it.guid);
+    const guidUrl = guid.startsWith('http') ? absolute(guid, base) : undefined;
+    const imageBase = (href.trim() ? link : undefined) ?? guidUrl ?? base;
+    const html = text(it['content:encoded']);
+    const summaryHtml = text(it.description);
+    const media = xmlMedia(it, base);
     return build(source, ctx, {
       id: guid || link || text(it.title),
       title: text(it.title),
-      url: link ?? (guid.startsWith('http') ? absolute(guid, base) : undefined),
-      html: text(it['content:encoded']),
-      summaryHtml: text(it.description),
+      url: link ?? guidUrl,
+      html,
+      summaryHtml,
       author: text(it['dc:creator']) || text(it.author),
       published: isoDate(it.pubDate) ?? isoDate(it['dc:date']),
       lang: text(channel.language).slice(0, 2).toLowerCase() || undefined,
-      ...xmlMedia(it, base),
+      ...media,
+      image: media.image ?? firstContentImage(html, imageBase) ?? firstContentImage(summaryHtml, imageBase),
     });
   });
   return { items, state: ctx.state, title: htmlToText(text(channel.title)) };
@@ -292,17 +256,22 @@ function fromAtom(source: SourceNode, ctx: CollectContext, feed: Node, base: str
   const items = ((feed.entry as Node[] | undefined) ?? []).map((it) => {
     const link = pickLink(it.link);
     const author = ((it.author as Node[] | undefined) ?? [])[0];
+    const html = text(it.content);
+    const summaryHtml = text(it.summary);
+    const imageBase = link ?? base;
+    const media = xmlMedia(it, base);
     return build(source, ctx, {
       id: text(it.id) || link || text(it.title),
       title: text(it.title),
       url: link,
-      html: text(it.content),
-      summaryHtml: text(it.summary),
+      html,
+      summaryHtml,
       author: author ? text(author.name) : undefined,
       // Muchos Atom (xkcd, GitHub, Wikipedia) solo traen `updated`: una fecha aproximada es mejor que ninguna.
       published: isoDate(it.published) ?? isoDate(it.updated),
       lang: text(feed['@_xml:lang']).slice(0, 2).toLowerCase() || undefined,
-      ...xmlMedia(it, base),
+      ...media,
+      image: media.image ?? firstContentImage(html, imageBase) ?? firstContentImage(summaryHtml, imageBase),
     });
   });
   return { items, state: ctx.state, title: htmlToText(text(feed.title)) };
@@ -313,16 +282,17 @@ function fromJsonFeed(source: SourceNode, ctx: CollectContext, feed: Node, base:
   const items = list.map((it) => {
     const url = absolute(text(it.url) || text(it.external_url), base);
     const author = (it.author as Node | undefined)?.name ?? ((it.authors as Node[] | undefined)?.[0] as Node | undefined)?.name;
+    const html = typeof it.content_html === 'string' ? it.content_html : '';
     return build(source, ctx, {
       id: text(it.id) || url || text(it.title),
       title: text(it.title),
       url,
-      html: text(it.content_html) || text(it.content_text),
+      html: html || text(it.content_text),
       summaryHtml: text(it.summary),
       author: text(author) || undefined,
       published: isoDate(it.date_published),
       lang: text(it.language ?? feed.language).slice(0, 2).toLowerCase() || undefined,
-      image: imageRef(it.image, base) ?? imageRef(it.banner_image, base),
+      image: imageRef(it.image, base) ?? imageRef(it.banner_image, base) ?? firstContentImage(html, url ?? base),
     });
   });
   return { items, state: ctx.state, title: text(feed.title) };

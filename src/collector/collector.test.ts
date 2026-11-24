@@ -39,6 +39,87 @@ describe('conector de feeds', () => {
   const rss = (fields: string) => parse(`<rss><channel><item><title>Entrada</title>${fields}</item></channel></rss>`);
   const json = (fields: Record<string, string>) =>
     parse(JSON.stringify({ version: 'https://jsonfeed.org/version/1.1', items: [{ id: '1', ...fields }] }));
+  const htmlField = (tag: string, html: string) => `<${tag}><![CDATA[${html}]]></${tag}>`;
+  const cover = '<p>Contenido</p><img src="portada.jpg">';
+
+  it.each([
+    ['RSS con content:encoded', '<rss><channel><item><link>/entrada/uno</link>' + htmlField('content:encoded', cover) + htmlField('description', '<img src="/resumen.jpg">') + '</item></channel></rss>', 'https://ejemplo.test/entrada/portada.jpg'],
+    ['RSS con description', '<rss><channel><item>' + htmlField('description', cover) + '</item></channel></rss>', 'https://ejemplo.test/portada.jpg'],
+    ['Atom con content', '<feed><entry><link href="/entrada/uno"/><content type="html">&lt;p&gt;Contenido&lt;/p&gt;&lt;img src="portada.jpg"&gt;</content>' + htmlField('summary', '<img src="/resumen.jpg">') + '</entry></feed>', 'https://ejemplo.test/entrada/portada.jpg'],
+    ['Atom con summary', '<feed><entry>' + htmlField('content', '<p>Contenido</p><img src="/pixel.gif">') + htmlField('summary', cover) + '</entry></feed>', 'https://ejemplo.test/portada.jpg'],
+  ])('lee la portada del HTML crudo en %s', (_, body, url) => {
+    expect(parse(body)).toMatchObject({ text: 'Contenido', media: [{ url, mediaType: 'image/*', alt: '' }] });
+  });
+
+  it.each([
+    '<media:thumbnail url="/declarada.jpg"/>',
+    '<media:content url="/declarada.jpg" type="image/jpeg"/>',
+    '<enclosure url="/declarada.jpg" type="image/jpeg"/>',
+  ])('prefiere la imagen declarada en %s a la de content:encoded', (declared) => {
+    expect(rss(declared + htmlField('content:encoded', cover)).media?.[0]?.url)
+      .toBe('https://ejemplo.test/declarada.jpg');
+  });
+
+  it('lee content_html en JSON Feed y mantiene la prioridad de image y banner_image', () => {
+    const fields = { url: '/entrada/uno', content_html: cover };
+    expect(json(fields)).toMatchObject({
+      text: 'Contenido', media: [{ url: 'https://ejemplo.test/entrada/portada.jpg', mediaType: 'image/*', alt: '' }],
+    });
+    expect(json({ ...fields, image: '/declarada.jpg', banner_image: '/banner.jpg' }).media?.[0]?.url)
+      .toBe('https://ejemplo.test/declarada.jpg');
+    expect(json({ ...fields, image: 'https://localhost/x.jpg', banner_image: '/banner.jpg' }).media?.[0]?.url)
+      .toBe('https://ejemplo.test/banner.jpg');
+  });
+
+  it('mantiene un feed sin imágenes y no busca marcado en content_text de JSON Feed', () => {
+    const item = json({ content_text: 'Contenido' });
+    expect(item.text).toBe('Contenido');
+    expect(item.media).toBeUndefined();
+    expect(json({ content_text: cover }).media).toBeUndefined();
+  });
+
+  it.each([
+    'http://ejemplo.test/x.jpg', 'data:image/png;base64,AA', 'javascript:alert(1)',
+    'https://localhost/x.jpg', 'https://192.168.1.1/x.jpg', 'https://[::1]/x.jpg',
+    'https://10.0.0.5/x.jpg', 'file:///tmp/x.jpg', 'blob:https://ejemplo.test/id', 'https://equipo.local/x.jpg',
+  ])('descarta %s en el HTML y conserva la entrada', (src) => {
+    const item = rss(htmlField('description', `<p>Contenido</p><img src="${src}">`));
+    expect(item).toMatchObject({ title: 'Entrada', summary: 'Contenido', text: 'Contenido' });
+    expect(item.media).toBeUndefined();
+  });
+
+  it('aísla el contenido roto o no textual de cada entrada de JSON Feed', () => {
+    const body = JSON.stringify({ version: 'https://jsonfeed.org/version/1.1', items: [
+      { id: 'roto', title: 'Roto', content_html: '<img src="/abierta.jpg' },
+      { id: 'objeto', title: 'Objeto', content_html: { '#text': cover } },
+      { id: 'bueno', title: 'Bueno', content_html: cover },
+    ] });
+    const items = parseFeed(src, ctx(), bytes(body), src.url).items;
+    expect(items.map((item) => [item.title, item.media?.[0]?.url])).toEqual([
+      ['Roto', undefined], ['Objeto', undefined], ['Bueno', 'https://ejemplo.test/portada.jpg'],
+    ]);
+  });
+
+  it('lee la siguiente entrada RSS en menos de tres segundos ante marcado repetido sin cerrar', () => {
+    const body = `<rss><channel>
+      <item><title>Roto</title>${htmlField('description', '<img '.repeat(20_000))}</item>
+      <item><title>Bueno</title>${htmlField('description', cover)}</item>
+    </channel></rss>`;
+    const input = bytes(body);
+    const start = performance.now();
+    const items = parseFeed(src, ctx(), input, src.url).items;
+    expect(performance.now() - start).toBeLessThan(3000);
+    expect(items.map((item) => item.title)).toEqual(['Roto', 'Bueno']);
+    expect(items[0]?.media).toBeUndefined();
+  });
+
+  it('conserva Object.prototype al extraer una portada junto a __proto__', () => {
+    const prototype = Object.getOwnPropertyDescriptors(Object.prototype);
+    const html = '<__proto__><img __proto__="ajeno" src="/portada.jpg"></__proto__>';
+    const item = rss('<__proto__><marcaDePrueba>valor</marcaDePrueba></__proto__>' + htmlField('description', html));
+    expect(Object.getOwnPropertyDescriptors(Object.prototype)).toEqual(prototype);
+    expect(item.media?.[0]?.url).toBe('https://ejemplo.test/portada.jpg');
+  });
 
   it('lee la miniatura de 480 px de Atom de YouTube y omite métricas y duración', () => {
     const item = parse(`<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
