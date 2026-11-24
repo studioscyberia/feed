@@ -14,13 +14,15 @@ import { RequestBudgetFailure } from './transport';
 const PAGE = 'https://ejemplo.test/blog/videos';
 const FEED = 'https://ejemplo.test/feed.xml';
 const NO_FEED = 'Esta dirección es una página web y no anuncia ningún feed.';
+const HTML_AFTER_OK = 'Esta fuente devolvió una página web en lugar de su feed. Puede ser un aviso temporal: no se cambió nada.';
 const ROUTES = ['/feed/', '/rss', '/rss.xml', '/atom.xml', '/index.xml'].map((path) => new URL(path, PAGE).href);
 const wpEndpoint = (root: string) => `${root}wp/v2/posts?per_page=20&_embed=wp:featuredmedia&_fields=id,date_gmt,link,title,excerpt,_links,_embedded`;
 const WP = wpEndpoint('https://ejemplo.test/wp-json/');
 const budget: CollectorBudget = { maxRequests: 50, maxMs: 60_000, perHostConcurrency: 1 };
 
 const page = (links = '') => `<!doctype html><html><head>${links}</head><body>Un blog</body></html>`;
-const rssLink = (href: string) => `<link rel="alternate" type="application/rss+xml" href="${href}">`;
+const rssLink = (href: string, title?: string) =>
+  `<link rel="alternate" type="application/rss+xml" href="${href}"${title ? ` title="${title}"` : ''}>`;
 
 function setup(responses: Record<string, Canned>, url = PAGE) {
   const source = newSource(newNodeId(), url, undefined, NOW);
@@ -31,7 +33,7 @@ function setup(responses: Record<string, Canned>, url = PAGE) {
 }
 
 describe('autodescubrimiento de feeds', () => {
-  it('resuelve un RSS relativo a la página y lo pide sin los validadores de la página', async () => {
+  it('sin un éxito anterior resuelve un RSS relativo y lo pide sin los validadores de la página', async () => {
     const { collect, state, transport } = setup({
       [PAGE]: { body: page(rssLink('/feed.xml') + rssLink('/otro.xml')), headers: { etag: 'página' } },
       [FEED]: { body: RSS, headers: { etag: 'feed' } },
@@ -55,6 +57,18 @@ describe('autodescubrimiento de feeds', () => {
 
     await expect(collect()).resolves.toMatchObject({ discoveredUrl: redirectedFeed });
     expect(transport.requests.map((r) => r.url)).toEqual([PAGE, redirectedFeed]);
+  });
+
+  it('guarda el RSS válido que la página anuncia en otro host', async () => {
+    const external = 'http://feeds2.feedburner.com/x';
+    const { store, source, transport, report } = await runPage({
+      [PAGE]: { body: page(rssLink(external)) },
+      [external]: { body: RSS },
+    });
+
+    expect(report.sources[0]).toMatchObject({ newItems: 3 });
+    expect(await readSources(store)).toMatchObject([{ id: source.id, url: external, connector: 'feed-xml' }]);
+    expect(transport.requests.map(({ url }) => url)).toEqual([PAGE, external]);
   });
 
   it('encuentra Atom con comillas simples y atributos en otro orden', async () => {
@@ -163,18 +177,60 @@ describe('autodescubrimiento de feeds', () => {
     ['un error de parseo', { body: 'no es un feed' }],
     ['cero entradas', { body: '<rss><channel><title>Vacío</title></channel></rss>' }],
     ['un error de red', new Error('La conexión se cortó')],
-  ] satisfies [string, Canned][])('prueba el feed de comentarios si el de artículos falla por %s', async (_, failure) => {
+  ] satisfies [string, Canned][])('omite el feed de comentarios y usa la API si el de artículos falla por %s', async (_, failure) => {
     const comments = 'https://ejemplo.test/comments/feed';
     const { collect, transport } = setup({
       [PAGE]: { body: page(rssLink(FEED) + rssLink(comments) + apiLink('/wp-json/')) },
       [FEED]: failure,
       [comments]: { body: RSS },
+      [WP]: posts([post]),
     });
 
-    const result = await collect();
-    expect(result).toMatchObject({ discoveredUrl: comments, discoveredConnector: 'feed-xml' });
-    expect(result.items).toHaveLength(3);
-    expect(transport.requests.map((r) => r.url)).toEqual([PAGE, FEED, comments]);
+    await expect(collect()).resolves.toMatchObject({ discoveredUrl: WP, discoveredConnector: 'wp-json' });
+    expect(transport.requests.map((r) => r.url)).toEqual([PAGE, FEED, WP]);
+  });
+
+  it.each([
+    ['/mi-post/feed/', 'Feed de los comentarios'],
+    ['/otro.xml', 'Comments Feed'],
+    ['/outro.xml', 'Comentários'],
+    ['/comments/feed', ''],
+    ['/comment/rss', ''],
+    ['/comments/atom/', ''],
+    ['/feed/comments', ''],
+    ['/blog/comments/feed/', ''],
+  ])('omite el anunciado de comentarios %s (%s) y sigue con las rutas conocidas', async (path, title) => {
+    const { collect, transport } = setup({
+      [PAGE]: { body: page(rssLink(path, title)) },
+      [new URL(path, PAGE).href]: { body: RSS },
+      [ROUTES[0]!]: { body: RSS },
+    });
+
+    await expect(collect()).resolves.toMatchObject({ discoveredUrl: ROUTES[0], discoveredConnector: 'feed-xml' });
+    expect(transport.requests.map(({ url }) => url)).toEqual([PAGE, ROUTES[0]]);
+  });
+
+  it('acepta un feed de artículos titulado Commentary', async () => {
+    const { collect, transport } = setup({
+      [PAGE]: { body: page(rssLink(FEED, 'Commentary')) },
+      [FEED]: { body: RSS },
+    });
+
+    await expect(collect()).resolves.toMatchObject({ discoveredUrl: FEED });
+    expect(transport.requests.map(({ url }) => url)).toEqual([PAGE, FEED]);
+  });
+
+  it.each([200, 503])('lanza FeedParseError al recibir HTML con HTTP %i después de un éxito', async (status) => {
+    const { collect, state, transport } = setup({
+      [PAGE]: { status, body: page(rssLink(FEED)) },
+      [FEED]: { body: RSS },
+    });
+    state.lastOk = NOW;
+
+    const result = collect();
+    await expect(result).rejects.toThrow(feeds.FeedParseError);
+    await expect(result).rejects.toHaveProperty('message', HTML_AFTER_OK);
+    expect(transport.requests.map(({ url }) => url)).toEqual([PAGE]);
   });
 
   const rdf = '<?xml version="1.0"?><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><channel><title>RDF de ejemplo</title></channel><item><title>Entrada RDF</title></item></rdf:RDF>';
@@ -273,11 +329,11 @@ describe('autodescubrimiento de feeds', () => {
     ]);
   });
 
-  it('conserva la fuente con historial cuando descubre un feed ya seguido', async () => {
+  it('conserva la fuente y el historial ante HTML y vuelve a leer el feed original cuando se recupera', async () => {
     const store = new MemoryStore();
     const earlier = '2026-11-01T12:00:00.000Z';
     const source = await addSource(store, PAGE, earlier, 'Mi fuente antigua');
-    const previousCollector = makeCollector({ transport: new FakeTransport({ [PAGE]: { body: ATOM } }) });
+    const previousCollector = makeCollector({ transport: new FakeTransport({ [PAGE]: { body: ATOM, headers: { etag: 'original' } } }) });
     await previousCollector.run(store, { now: earlier, budget });
     const state = await readState(store, source.id);
     const sediment = await readSediment(store);
@@ -285,16 +341,32 @@ describe('autodescubrimiento de feeds', () => {
     expect(state.seen).toHaveLength(1);
     expect(sediment).toHaveLength(1);
 
-    const other = await addSource(store, FEED, NOW);
-    const transport = new FakeTransport({ [PAGE]: { body: page(rssLink(FEED)) }, [FEED]: { body: RSS } });
-    const report = await makeCollector({ transport }).run(store, { now: NOW, budget, only: [source.id] });
+    const responses: Record<string, Canned> = {
+      [PAGE]: { body: page(rssLink(FEED)), headers: { etag: 'mantenimiento' } },
+      [FEED]: { body: RSS },
+    };
+    const transport = new FakeTransport(responses);
+    const collector = makeCollector({ transport });
+    const report = await collector.run(store, { now: NOW, budget, only: [source.id] });
+    const error = { at: NOW, code: 'parse', detail: HTML_AFTER_OK };
 
-    expect(await readSources(store)).toContainEqual(source);
-    expect(await readState(store, source.id)).toEqual(state);
+    expect(report.sources).toEqual([{ source: source.id, transport: 'collector', newItems: 0, error }]);
+    expect(await readSources(store)).toEqual([source]);
+    expect(await readState(store, source.id)).toEqual({ ...state, lastRun: NOW, lastError: error });
     expect(await readSediment(store)).toEqual(sediment);
-    expect(report.sources).toEqual([
-      { source: source.id, transport: 'collector', newItems: 0, duplicateOf: other.id },
-    ]);
+    expect(transport.requests).toMatchObject([{ url: PAGE, conditional: { etag: 'original' } }]);
+
+    responses[PAGE] = { body: ATOM.replace('urn:atom:1', 'urn:atom:2'), headers: { etag: 'recuperado' } };
+    transport.requests.length = 0;
+    const next = '2026-11-16T12:00:00.000Z';
+    const retry = await collector.run(store, { now: next, budget, only: [source.id] });
+
+    expect(retry.sources).toEqual([{ source: source.id, transport: 'collector', newItems: 1 }]);
+    expect(transport.requests).toMatchObject([{ url: PAGE, conditional: { etag: 'original' } }]);
+    expect(await readSources(store)).toEqual([source]);
+    expect(await readState(store, source.id)).toMatchObject({ lastOk: next, etag: 'recuperado' });
+    expect(await readState(store, source.id)).not.toHaveProperty('lastError');
+    expect(await readSediment(store)).toEqual([sediment[0], expect.objectContaining({ source: source.id })]);
   });
 
   it('una página con descubrimiento consume las dos peticiones del presupuesto', async () => {
@@ -373,7 +445,7 @@ describe('descubrimiento ampliado', () => {
 
     expect({ report: report.sources[0], requests: transport.requests.map(({ url }) => url) }).toEqual({
       report: { source: source.id, transport: 'collector', newItems: 1 },
-      requests: [home, feed, comments, endpoint],
+      requests: [home, feed, endpoint],
     });
     expect(await readSources(store)).toMatchObject([{ id: source.id, url: endpoint, connector: 'wp-json' }]);
     expect(await readSediment(store)).toMatchObject([{ source: source.id, url: `${home}primero` }]);
@@ -418,6 +490,19 @@ describe('descubrimiento ampliado', () => {
     expect(transport.requests.map(({ url }) => url)).toEqual([PAGE, route]);
   });
 
+  it('tras una redirección a otro host pide las rutas conocidas y la API por defecto en el origen final', async () => {
+    const finalUrl = 'https://nuevo.test/blog/portada';
+    const routes = ROUTES.map((route) => new URL(new URL(route).pathname, finalUrl).href);
+    const endpoint = wpEndpoint('https://nuevo.test/wp-json/');
+    const { store, transport } = await runPage({
+      [PAGE]: { body: page(), finalUrl },
+      [endpoint]: posts([post]),
+    });
+
+    expect(await readSources(store)).toMatchObject([{ url: endpoint, connector: 'wp-json' }]);
+    expect(transport.requests.map(({ url }) => url)).toEqual([PAGE, ...routes, endpoint]);
+  });
+
   it('descarta HTML redirigido, HTTP, feeds vacíos y excepciones antes de leer WordPress', async () => {
     const { store, source, transport, report } = await runPage({
       [PAGE]: { body: page() },
@@ -447,18 +532,18 @@ describe('descubrimiento ampliado', () => {
   });
 
   it('tras dos anuncios y la API declarada fallidos prueba rutas sin pedir la API por defecto', async () => {
-    const comments = 'https://ejemplo.test/comments/feed';
+    const second = 'https://ejemplo.test/segundo.xml';
     const third = 'https://ejemplo.test/tercero.xml';
     const endpoint = wpEndpoint('https://ejemplo.test/otra-api/');
     const { store, source, report, transport } = await runPage({
-      [PAGE]: { body: page(rssLink(FEED) + rssLink(comments) + rssLink(third) + apiLink('/otra-api/')) },
+      [PAGE]: { body: page(rssLink(FEED) + rssLink(second) + rssLink(third) + apiLink('/otra-api/')) },
       [third]: { body: RSS },
       [WP]: posts([post]),
     });
 
     expect(report.sources[0]).toMatchObject({ newItems: 0, error: { detail: NO_FEED } });
     expect(await readSources(store)).toEqual([source]);
-    expect(transport.requests.map(({ url }) => url)).toEqual([PAGE, FEED, comments, endpoint, ...ROUTES]);
+    expect(transport.requests.map(({ url }) => url)).toEqual([PAGE, FEED, second, endpoint, ...ROUTES]);
   });
 
   it.each([
@@ -511,6 +596,31 @@ describe('descubrimiento ampliado', () => {
     expect(items[4]?.summary).toBe(`${'a'.repeat(500)}…`);
   });
 
+  it.each([
+    ['A &amp;amp; B &#8220;x&#8221;', 'A &amp; B “x”'],
+    ['&amp;lt;b&amp;gt;', '&lt;b&gt;'],
+  ])('decodifica una sola vez el título de WordPress %s', async (rendered, expected) => {
+    const { store } = await runPage({
+      [PAGE]: { body: page(apiLink('/wp-json/')) },
+      [WP]: posts([{ ...post, title: { rendered } }]),
+    });
+
+    expect(await readSediment(store)).toMatchObject([{ title: expected }]);
+  });
+
+  it('omite date_gmt con un desfase horario y conserva la entrada y las fechas UTC válidas', async () => {
+    const zoned = { ...post, link: 'https://ejemplo.test/con-desfase', date_gmt: '2026-10-15T03:35:04+02:00' };
+    const utc = { ...post, id: 2, date_gmt: '2026-10-15T03:35:04Z' };
+    const { store } = await runPage({
+      [PAGE]: { body: page(apiLink('/wp-json/')) },
+      [WP]: posts([zoned, utc]),
+    });
+
+    const items = await readSediment(store);
+    expect(items).toMatchObject([{ url: zoned.link }, { url: utc.link, published: '2026-10-15T03:35:04.000Z' }]);
+    expect(items[0]).not.toHaveProperty('published');
+  });
+
   it('aísla entradas hostiles e ignora campos desconocidos del JSON', async () => {
     const giant = 'x'.repeat(1_000_000);
     const hostile = JSON.parse('{"id":7,"link":"https://ejemplo.test/falso","title":{"__proto__":{"rendered":"Heredado"}}}') as unknown;
@@ -543,7 +653,7 @@ describe('descubrimiento ampliado', () => {
       const candidates = vi.spyOn(probes, 'probeCandidates').mockReturnValue(routes);
       try {
         const { collect, transport } = setup({
-          [PAGE]: { body: page(announced.map(rssLink).join('')) },
+          [PAGE]: { body: page(announced.map((url) => rssLink(url)).join('')) },
           [FEED]: { body: page() },
         });
 
@@ -602,7 +712,7 @@ describe('descubrimiento ampliado', () => {
     expect(transport.requests).toMatchObject([{ url: WP, conditional: { etag: 'posts-v2' } }]);
   });
 
-  it('conserva la fuente con historial y su sedimento si ya se sigue el endpoint', async () => {
+  it('no sondea WordPress tras recibir HTML para una fuente con historial aunque ya se siga el endpoint', async () => {
     const { store, source } = await runPage({ [PAGE]: { body: ATOM } });
     const before = await readSediment(store);
     const sourcesBefore = await readSources(store);
@@ -611,10 +721,12 @@ describe('descubrimiento ampliado', () => {
     const transport = new FakeTransport({ [PAGE]: { body: page() }, [WP]: posts([post]) });
     const report = await refresh(store, transport, NOW, [source.id]);
 
-    expect(report.sources).toEqual([{ source: source.id, transport: 'collector', newItems: 0, duplicateOf: other.id }]);
+    const error = { at: NOW, code: 'parse', detail: HTML_AFTER_OK };
+    expect(report.sources).toEqual([{ source: source.id, transport: 'collector', newItems: 0, error }]);
+    expect(transport.requests.map(({ url }) => url)).toEqual([PAGE]);
     expect(await readSources(store)).toEqual([...sourcesBefore, other]);
     expect(await readSediment(store)).toEqual(before);
-    expect(await readState(store, source.id)).toEqual(state);
+    expect(await readState(store, source.id)).toEqual({ ...state, lastRun: NOW, lastError: error });
   });
 
   it('si falla la reescritura, reintenta sin dejar sedimento duplicado ni validadores del destino', async () => {

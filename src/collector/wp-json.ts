@@ -1,7 +1,7 @@
 /** Conector para la API pública de WordPress (D58; ADR 0007). */
 import { SCHEMA_VERSION, type CollectContext, type Connector, type NodeId, type SedimentItem } from '../contracts';
 import { absolute, checkHttpStatus, FeedParseError, feedRequest, imageRef, itemKey, publicFeedUrl } from './feed-common';
-import { clip, decodeEntities, htmlToText } from './text';
+import { clip, htmlToText } from './text';
 import { TransportFailure } from './transport';
 
 const decoder = new TextDecoder('utf-8');
@@ -41,7 +41,7 @@ function postItem(source: NodeId, ctx: CollectContext, post: unknown): SedimentI
   const id = field(post, 'id');
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return undefined;
   const url = absolute(boundedString(field(post, 'link'), 4096));
-  const title = decodeEntities(htmlToText(boundedString(field(field(post, 'title'), 'rendered'), 16_000))).trim();
+  const title = htmlToText(boundedString(field(field(post, 'title'), 'rendered'), 16_000));
   if (!url || !title) return undefined;
 
   // Acota el marcado antes de convertirlo. Un campo opcional excesivo se omite.

@@ -195,6 +195,20 @@ export function pickDiscoveredFeed(candidates: DiscoveredFeed[]): string | undef
   return candidates[0]?.url;
 }
 
+export function isCommentsFeed(feed: { url: string; title?: string }): boolean {
+  const title = feed.title?.normalize('NFD').replace(/\p{M}/gu, '') ?? '';
+  // En inglés, «comment» y «comments» cuentan como palabras completas para admitir «Commentary».
+  if (/\b(?:comments?\b|comentari)/i.test(title)) return true;
+
+  try {
+    const { pathname } = new URL(feed.url);
+    return /^\/(?:comments?\/(?:feed|rss|atom)|feed\/comments)\/?$/.test(pathname)
+      || pathname.endsWith('/comments/feed/');
+  } catch {
+    return false;
+  }
+}
+
 function isHtml(raw: string): boolean {
   const prelude = /\s+|<!--|<\?xml(?=\s|\?>)/iy;
   let start = 0;
@@ -423,11 +437,12 @@ async function discoverPageFeed(source: SourceNode, ctx: CollectContext, html: s
     });
   }
 
-  let announced = discoverFeedLinks(html, page.href);
+  let announced = discoverFeedLinks(html, page.href).filter((feed) => !isCommentsFeed(feed));
   while (announced.length && attempts < MAX_ANNOUNCED_FEEDS) {
     const candidate = pickDiscoveredFeed(announced);
     if (!candidate) break;
     announced = announced.filter(({ url }) => url !== candidate);
+    // El sitio puede anunciar un feed alojado en otro host público.
     const url = publicFeedUrl(candidate);
     if (!url) continue;
     const result = await probeFeed(url);
@@ -440,6 +455,7 @@ async function discoverPageFeed(source: SourceNode, ctx: CollectContext, html: s
     if (result) return result;
   }
 
+  // Las rutas conocidas de probeCandidates no incluyen feeds de comentarios.
   for (const candidate of probeCandidates(page)) {
     const url = publicFeedUrl(candidate);
     if (url?.origin !== page.origin) continue;
@@ -461,10 +477,12 @@ export const feedXml: Connector = {
     const state: SourceState = { ...ctx.state };
     const res = await ctx.transport.fetch(feedRequest(source.url, state));
     if (res.notModified) return { items: [], state };
+    const body = decoder.decode(res.body);
+    const html = isHtml(body);
+    if (html && state.lastOk) throw new FeedParseError(t('feed.error.html-after-ok'));
     checkHttpStatus(res.status);
     const baseUrl = res.finalUrl || source.url;
-    const body = decoder.decode(res.body);
-    if (isHtml(body)) return discoverPageFeed(source, ctx, body, baseUrl);
+    if (html) return discoverPageFeed(source, ctx, body, baseUrl);
     const parsed = parseFeedText(source, ctx, body, baseUrl);
     if (res.headers.etag) state.etag = res.headers.etag;
     if (res.headers['last-modified']) state.lastModified = res.headers['last-modified'];

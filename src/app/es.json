@@ -100,6 +100,7 @@
   "feed.add.invalid": "Esa dirección no parece válida. Debe empezar con http o https.",
   "feed.add.failed": "No se pudo leer esa fuente: {detail}",
   "feed.error.no-discovery": "Esta dirección es una página web y no anuncia ningún feed.",
+  "feed.error.html-after-ok": "Esta fuente devolvió una página web en lugar de su feed. Puede ser un aviso temporal: no se cambió nada.",
   "feed.error.probe-budget": "Se alcanzó el límite de 8 sondeos sin encontrar un feed válido para esta página.",
   "feed.error.request-budget": "Se alcanzó el límite de peticiones. La fuente se volverá a intentar en la próxima actualización.",
   "feed.sources.title": "Mis fuentes",
