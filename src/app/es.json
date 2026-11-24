@@ -117,6 +117,8 @@
   "feed.list.all": "Todas",
   "feed.list.showing": "Mostrando {count} de {total}",
   "feed.list.more": "Mostrar más",
+  "feed.list.load.error": "No se pudo cargar la lista. Vuelve a intentarlo.",
+  "feed.list.from": "De",
   "feed.list.open": "Abrir",
   "feed.list.retained": "Retenido",
   "feed.edition.title": "Tu edición",

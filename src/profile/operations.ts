@@ -97,7 +97,14 @@ export async function buildFeedList(store: Store, opts: { sourceIds?: NodeId[]; 
   const selected = new Set(opts.sourceIds?.filter((id) => sources.has(id)) ?? sources.keys());
   const retainedUrls = new Set(nodes.map(({ node }) => node.provenance?.originalUrl));
   const pool = sediment.filter((item) => !item.url || !retainedUrls.has(item.url));
-  return { ...buildList(pool, { ...opts, sources: selected }), sources };
+  return {
+    ...buildList(pool, {
+      ...opts,
+      sources: selected,
+      distinctBy: (item) => refKey({ layer: 'sediment', source: item.source, key: item.key }),
+    }),
+    sources,
+  };
 }
 
 /** Retener: pasa un ítem del sedimento al territorio. Es un gesto de la persona, nunca automático. */

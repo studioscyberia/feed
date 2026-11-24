@@ -1,14 +1,17 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { app, nowIso, transport, type FeedMode } from './state.svelte';
   import { addSource, buildEdition, buildFeedList, InvalidUrlError, refresh, retainItem, sourceStates, type EditionView } from '../profile/operations';
   import { refKey } from '../feed/fold';
+  import { createListLoadState, MAX_LIST_LIMIT, nextEntryFocus, truncateSourceTitle } from '../feed/list';
   import type { Entry, NodeBase, NodeId, SedimentItem } from '../contracts';
   import WhyLine from './WhyLine.svelte';
   import { t } from './i18n';
   import { formatDuration, timeAgo } from './time';
 
   const PAGE_SIZE = 30;
+  const loading = createListLoadState(PAGE_SIZE);
+  type FeedList = Awaited<ReturnType<typeof buildFeedList>>;
   let url = $state('');
   let name = $state('');
   let busy = $state(false);
@@ -16,38 +19,95 @@
   let problem = $state<string | null>(null);
   let seed = $state(newSeed());
   let view = $state.raw<EditionView | null>(null);
-  let list = $state.raw<Awaited<ReturnType<typeof buildFeedList>> | null>(null);
+  let list = $state.raw<FeedList | null>(null);
   let sourceId = $state<NodeId | undefined>();
-  let limit = $state(PAGE_SIZE);
+  let listSection: HTMLElement | undefined = $state();
+  let loadProblem = $state<string | null>(null);
   let states = $state.raw<Awaited<ReturnType<typeof sourceStates>>>([]);
   let retained = $state<string | null>(null);
   let now = $state(new Date());
-  let loadId = 0;
 
   function newSeed(): string {
     return crypto.getRandomValues(new Uint32Array(2)).join('-');
   }
 
-  async function load(store = app.session?.store): Promise<Awaited<ReturnType<typeof sourceStates>> | undefined> {
+  const listKey = (item: SedimentItem) => refKey({ layer: 'sediment', source: item.source, key: item.key });
+
+  async function readList(store: Parameters<typeof buildFeedList>[0], limit: number, selected?: NodeId): Promise<FeedList> {
+    const opts = { now: new Date(), ...(selected ? { sourceIds: [selected] } : {}) };
+    let page = await buildFeedList(store, { ...opts, offset: 0, limit });
+    if (limit <= MAX_LIST_LIMIT || !page.hasMore) return page;
+
+    // Conserva el tramo visible completo aunque haga falta leerlo en varias páginas.
+    const entries = new Map(page.entries.map((item) => [listKey(item), item]));
+    let offset = page.entries.length;
+    while (page.hasMore && entries.size < limit) {
+      page = await buildFeedList(store, { ...opts, offset, limit: limit - entries.size });
+      if (page.entries.length === 0) break;
+      for (const item of page.entries) {
+        const key = listKey(item);
+        if (!entries.has(key)) entries.set(key, item);
+      }
+      offset += page.entries.length;
+    }
+    return { ...page, entries: [...entries.values()] };
+  }
+
+  function focusListHeading() {
+    listSection?.querySelector<HTMLElement>('#list-title')?.focus();
+  }
+
+  async function load(store = app.session?.store, visibleCount?: number): Promise<Awaited<ReturnType<typeof sourceStates>> | undefined> {
     if (!store) return;
-    const id = ++loadId;
+    const request = loading.start(visibleCount);
+    if (!request) return;
+    loadProblem = null;
     const mode = app.feedMode;
-    const [nextStates, nextView] = await Promise.all([
-      sourceStates(store),
-      mode === 'list'
-        ? buildFeedList(store, { now: new Date(), offset: 0, limit, ...(sourceId ? { sourceIds: [sourceId] } : {}) })
-        : buildEdition(store, seed, nowIso()),
-    ]);
-    if (id === loadId && store === app.session?.store) {
+    const isCurrent = () => store === app.session?.store && mode === app.feedMode && loading.isLatest(request);
+    try {
+      const [nextStates, nextView] = await Promise.all([
+        sourceStates(store),
+        mode === 'list' ? readList(store, request.limit, sourceId) : buildEdition(store, seed, nowIso()),
+      ]);
+      if (!loading.finish(request, isCurrent()) || !isCurrent()) return;
       states = nextStates;
       if ('entries' in nextView) {
-        if (sourceId && !nextView.sources.has(sourceId)) return selectSource();
+        const active = document.activeElement;
+        if (sourceId && !nextView.sources.has(sourceId)) {
+          if (listSection?.contains(active) && active?.matches('button[aria-pressed="true"]')) focusListHeading();
+          return selectSource();
+        }
+        const previous = list?.entries ?? [];
         list = nextView;
+        if (active && listSection?.contains(active)) {
+          const key = active.closest('li.entry')?.querySelector<HTMLElement>('[data-fk]')?.dataset.fk;
+          const fromMore = active.matches('.show-more') && (visibleCount !== undefined || !nextView.hasMore);
+          const current = nextView.entries.map(listKey);
+          const focusEntry = fromMore || (key !== undefined && !current.includes(key));
+          await tick();
+          if (isCurrent() && (document.activeElement === active || document.activeElement === document.body)) {
+            if (focusEntry) {
+              const target = nextEntryFocus(previous.map(listKey), current, key);
+              const title = listSection?.querySelectorAll<HTMLElement>('[data-fk]');
+              const nextTitle = Array.from(title ?? []).find((heading) => heading.dataset.fk === target);
+              if (nextTitle) nextTitle.focus();
+              else focusListHeading();
+            } else if (!active.isConnected) {
+              focusListHeading();
+            }
+          }
+        }
       } else {
         view = nextView;
       }
+      return nextStates;
+    } catch (err) {
+      if (loading.finish(request, false) && isCurrent()) {
+        loadProblem = mode === 'list'
+          ? t('feed.list.load.error')
+          : t('error.unexpected', { detail: err instanceof Error ? err.message : String(err) });
+      }
     }
-    return nextStates;
   }
 
   $effect(() => {
@@ -74,28 +134,31 @@
   const activeSources = $derived(states.filter(({ source }) => !source.paused));
   const when = (iso?: string) => (iso ? new Date(iso).toLocaleString('es') : '');
 
-  function selectMode(mode: FeedMode) {
-    if (mode === app.feedMode) return;
+  function selectMode(mode: FeedMode, button: HTMLButtonElement) {
+    button.focus();
+    if (mode === app.feedMode) {
+      if (mode === 'list' && loadProblem) void load();
+      return;
+    }
     app.feedMode = mode;
     retained = null;
     void load();
   }
 
-  function selectSource(id?: NodeId) {
-    if (id === sourceId) return;
+  function selectSource(id?: NodeId, button?: HTMLButtonElement) {
+    button?.focus();
+    if (id === sourceId) return loadProblem ? load() : undefined;
     sourceId = id;
-    limit = PAGE_SIZE;
+    loading.reset();
     list = null;
     return load();
   }
 
-  function showMore() {
+  function showMore(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
     if (!list?.hasMore) return;
-    const nextLimit = list.entries.length + PAGE_SIZE;
-    if (limit === nextLimit) return;
+    event.currentTarget.focus();
     // Se vuelve a leer el tramo visible completo para que una baja no desplace un ítem fuera de la lista.
-    limit = nextLimit;
-    void load();
+    void load(undefined, list.entries.length);
   }
 
   async function submit(e?: SubmitEvent, demo = false) {
@@ -140,7 +203,8 @@
     }
   }
 
-  async function retain(item: SedimentItem) {
+  async function retain(item: SedimentItem, button: HTMLButtonElement) {
+    if (app.feedMode === 'list') button.focus();
     const s = app.session;
     if (!s) return;
     retained = null;
@@ -157,7 +221,7 @@
   }
 </script>
 
-{#snippet card(item: SedimentItem, route?: Entry['why']['route'])}
+{#snippet card(item: SedimentItem, route?: Entry['why']['route'], key?: string)}
   {@const thumbnail = item.media?.find((media) => media.mediaType?.startsWith('image/') && media.url.startsWith('https://'))}
   {@const date = app.feedMode === 'list' && Number.isNaN(Date.parse(item.published ?? '')) ? item.retrieved : item.published}
   {@const age = date ? timeAgo(date, now) : ''}
@@ -170,9 +234,17 @@
       <img class="thumbnail" src={thumbnail.url} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
     {/if}
     <div class="entry-content">
-      <h3>{item.title}</h3>
+      {#if key === undefined}
+        <h3>{item.title}</h3>
+      {:else}
+        <h3 tabindex="-1" data-fk={key}>{item.title}</h3>
+      {/if}
       <p class="meta">
-        {t('feed.entry.from', { source: sourceTitle(item.source) })}
+        {#if key !== undefined}
+          {t('feed.list.from')} <bdi>{sourceTitle(item.source)}</bdi>
+        {:else}
+          {t('feed.entry.from', { source: sourceTitle(item.source) })}
+        {/if}
         {#if date && age} · <time datetime={date} title={when(date)}>{age}</time>{/if}
         {#if duration}{` · ${t('feed.entry.duration', { duration })}`}{/if}
         {item.author ? ` · ${item.author}` : ''}
@@ -180,7 +252,7 @@
       {#if item.summary}<p>{item.summary}</p>{/if}
       {#if route}<WhyLine {route} {sourceTitle} />{/if}
       <div class="row">
-        <button class="primary" title={t('feed.entry.retain.hint')} onclick={() => retain(item)}>{t('feed.entry.retain')}</button>
+        <button class="primary" title={t('feed.entry.retain.hint')} onclick={(event) => retain(item, event.currentTarget)}>{t('feed.entry.retain')}</button>
         {#if item.url}
           <a class="button" href={item.url} target="_blank" rel="noopener noreferrer">{app.feedMode === 'list' ? t('feed.list.open') : t('feed.entry.open')}</a>
         {/if}
@@ -211,12 +283,6 @@
     </form>
   </details>
 
-  <div role="status" aria-live="polite" class="status">
-    {#if busy}<p class="hint">{t('feed.add.busy')}</p>{/if}
-    {#if message}<p class="ok">{message}</p>{/if}
-    {#if problem}<p class="error" role="alert">{problem}</p>{/if}
-  </div>
-
   <section aria-labelledby="sources-title">
     <div class="row between">
       <h2 id="sources-title">{t('feed.sources.title')}</h2>
@@ -238,34 +304,50 @@
     {/if}
   </section>
 
-  <div>
-    <div class="row feed-controls" role="group" aria-label={t('feed.mode.label')}>
-      <button type="button" aria-pressed={app.feedMode === 'list'} onclick={() => selectMode('list')}>{t('feed.mode.list')}</button>
-      <button type="button" aria-pressed={app.feedMode === 'edition'} onclick={() => selectMode('edition')}>{t('feed.mode.edition')}</button>
-    </div>
-    <div role="status">
-      {#if retained}<p class="ok">{retained}</p>{/if}
-    </div>
+  <div class="row feed-controls" role="group" aria-label={t('feed.mode.label')}>
+    <button type="button" aria-pressed={app.feedMode === 'list'} onclick={(event) => selectMode('list', event.currentTarget)}>{t('feed.mode.list')}</button>
+    <button type="button" aria-pressed={app.feedMode === 'edition'} onclick={(event) => selectMode('edition', event.currentTarget)}>{t('feed.mode.edition')}</button>
   </div>
 
-  {#if app.feedMode === 'list'}
-    <section aria-label={t('feed.mode.list')}>
+  <section bind:this={listSection} aria-labelledby={app.feedMode === 'list' ? 'list-title' : 'edition-title'}>
+    {#if app.feedMode === 'list'}
+      <h2 id="list-title" class="visually-hidden" tabindex="-1">{t('feed.mode.list')}</h2>
       {#if activeSources.length}
         <div class="row feed-controls" role="group" aria-label={t('feed.sources.title')}>
-          <button type="button" aria-pressed={!sourceId} onclick={() => selectSource()}>{t('feed.list.all')}</button>
+          <button type="button" aria-pressed={!sourceId} onclick={(event) => selectSource(undefined, event.currentTarget)}>{t('feed.list.all')}</button>
           {#each activeSources as { source } (source.id)}
-            <button type="button" aria-pressed={sourceId === source.id} onclick={() => selectSource(source.id)}>{source.title}</button>
+            <button type="button" aria-pressed={sourceId === source.id} title={source.title} onclick={(event) => selectSource(source.id, event.currentTarget)}>
+              <bdi>{truncateSourceTitle(source.title)}</bdi>
+            </button>
           {/each}
         </div>
       {/if}
+    {:else}
+      <div class="row between">
+        <h2 id="edition-title">{t('feed.edition.title')}</h2>
+        {#if states.length}<button onclick={anotherEdition}>{t('feed.edition.new')}</button>{/if}
+      </div>
+    {/if}
+
+    <div role="status" aria-live="polite">
+      {#if busy}<p class="hint">{t('feed.add.busy')}</p>{/if}
+      {#if message}<p class="ok">{message}</p>{/if}
+      {#if problem}<p class="error" role="alert">{problem}</p>{/if}
+      {#if loadProblem}<p class="error" role="alert">{loadProblem}</p>{/if}
+      {#if retained}<p class="ok">{retained}</p>{/if}
+      {#if app.feedMode === 'list' && list}
+        <p class="hint">{t('feed.list.showing', { count: list.entries.length, total: list.total })}</p>
+      {/if}
+    </div>
+
+    {#if app.feedMode === 'list'}
       {#if list}
         {#if list.entries.length === 0}
           <p class="hint">{states.length === 0 ? t('feed.edition.empty') : t('feed.edition.allretained')}</p>
         {:else}
-          <p class="hint">{t('feed.list.showing', { count: list.entries.length, total: list.total })}</p>
           <ol class="plain editions">
-            {#each list.entries as item (refKey({ layer: 'sediment', source: item.source, key: item.key }))}
-              {@render card(item)}
+            {#each list.entries as item (listKey(item))}
+              {@render card(item, undefined, listKey(item))}
             {/each}
           </ol>
           {#if list.hasMore}
@@ -273,44 +355,35 @@
           {/if}
         {/if}
       {/if}
-    </section>
-  {:else}
-    <section aria-labelledby="edition-title">
-      <div class="row between">
-        <h2 id="edition-title">{t('feed.edition.title')}</h2>
-        {#if states.length}<button onclick={anotherEdition}>{t('feed.edition.new')}</button>{/if}
-      </div>
-
-      {#if view}
-        {#if lensEntries.length === 0}
-          <p class="hint">{states.length === 0 ? t('feed.edition.empty') : t('feed.edition.allretained')}</p>
-        {/if}
-        <ol class="plain editions">
-          {#each view.edition.blocks as block}
-            {#if block.kind === 'lens'}
-              {#each block.entries as entry (refKey(entry.ref))}
-                {@const item = itemOf(entry)}
-                {#if item}
-                  {@render card(item, entry.why.route)}
-                {/if}
-              {/each}
-            {:else}
-              {@const own = block.with ? ownOf(block.with) : undefined}
-              <li class="interval" aria-label={t('feed.interval')}>
-                <h3>{t('feed.interval')}</h3>
-                {#if own && block.with}
-                  <p>{t('feed.interval.own')} <strong>{ownTitle(own)}</strong></p>
-                  <WhyLine route={block.with.why.route} />
-                {:else}
-                  <p class="hint">{t('feed.interval.empty')}</p>
-                {/if}
-              </li>
-            {/if}
-          {/each}
-        </ol>
+    {:else if view}
+      {#if lensEntries.length === 0}
+        <p class="hint">{states.length === 0 ? t('feed.edition.empty') : t('feed.edition.allretained')}</p>
       {/if}
-    </section>
-  {/if}
+      <ol class="plain editions">
+        {#each view.edition.blocks as block}
+          {#if block.kind === 'lens'}
+            {#each block.entries as entry (refKey(entry.ref))}
+              {@const item = itemOf(entry)}
+              {#if item}
+                {@render card(item, entry.why.route)}
+              {/if}
+            {/each}
+          {:else}
+            {@const own = block.with ? ownOf(block.with) : undefined}
+            <li class="interval" aria-label={t('feed.interval')}>
+              <h3>{t('feed.interval')}</h3>
+              {#if own && block.with}
+                <p>{t('feed.interval.own')} <strong>{ownTitle(own)}</strong></p>
+                <WhyLine route={block.with.why.route} />
+              {:else}
+                <p class="hint">{t('feed.interval.empty')}</p>
+              {/if}
+            </li>
+          {/if}
+        {/each}
+      </ol>
+    {/if}
+  </section>
 </section>
 
 <style>
@@ -333,6 +406,6 @@
   .between { justify-content: space-between; align-items: center; }
   details.panel { border: 2px solid var(--muted); border-radius: 0.6rem; padding: 0.7rem 1rem; }
   details.panel summary { font: 700 1.05rem var(--display); cursor: pointer; min-height: 1.8rem; }
-  .status { min-height: 1.5rem; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .ok { color: var(--ink); font-weight: 600; }
 </style>

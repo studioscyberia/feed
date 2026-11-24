@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { NodeId, SedimentItem } from '../contracts';
-import { buildList, sortKey } from './list';
+import { buildList, createListLoadState, nextEntryFocus, sortKey, truncateSourceTitle } from './list';
 
 const now = new Date('2026-11-24T12:00:00Z');
 const youtube = 'urn:uuid:00000000-0000-4000-8000-000000000001' as NodeId;
@@ -49,11 +49,6 @@ describe('lista cronológica', () => {
       .toEqual({ entries: [], total: 0, hasMore: false });
   });
 
-  it('excluye por clave antes de contar y paginar', () => {
-    expect(buildList([november, october, tie], { ...opts, exclude: new Set(['a']), offset: 1, limit: 1 }))
-      .toEqual({ entries: [october], total: 2, hasMore: false });
-  });
-
   it('devuelve una página vacía al llegar al final', () => {
     expect(buildList([november], { ...opts, offset: 1 })).toEqual({ entries: [], total: 1, hasMore: false });
   });
@@ -69,4 +64,86 @@ describe('lista cronológica', () => {
     expect(buildList(original, opts).entries).toEqual([newer, older]);
     expect(original).toEqual([older, newer]);
   });
+
+  it.each([-1, NaN, Infinity, 1e9, 1.9])('normaliza el desplazamiento %s', (offset) => {
+    const entries = offset === 1e9 ? [] : offset === 1.9 ? [november] : [tie];
+    expect(buildList([tie, november], { ...opts, offset, limit: 1 }))
+      .toEqual({ entries, total: 2, hasMore: offset !== 1e9 && offset !== 1.9 });
+  });
+
+  it.each([0, -5, NaN, Infinity])('devuelve una página vacía con el límite %s', (limit) => {
+    expect(buildList([tie, november], { ...opts, offset: 1, limit }))
+      .toEqual({ entries: [], total: 2, hasMore: true });
+  });
+
+  it('acota un límite enorme a 500 y conserva el total', () => {
+    const items = Array.from({ length: 501 }, (_, index) => item(String(index).padStart(3, '0')));
+    expect(buildList(items, { ...opts, limit: 1e9 }))
+      .toEqual({ entries: items.slice(0, 500), total: 501, hasMore: true });
+  });
+});
+
+describe('cargas de la lista', () => {
+  it('mantiene el límite tras un fallo y permite pedir el mismo tramo', () => {
+    expect(typeof createListLoadState).toBe('function');
+    const state = createListLoadState(30);
+    const first = state.start(30)!;
+    expect(first.limit).toBe(60);
+    expect(state.finish(first, false)).toBe(true);
+    expect(state.limit).toBe(30);
+    const retry = state.start(30)!;
+    expect(retry.limit).toBe(60);
+    expect(state.finish(retry, true)).toBe(true);
+    expect(state.limit).toBe(60);
+  });
+
+  it('autoriza una sola petición aunque se pulse dos veces durante la carga', () => {
+    expect(typeof createListLoadState).toBe('function');
+    const state = createListLoadState(30);
+    const requests = [state.start(30), state.start(30)].filter(Boolean);
+    expect(requests).toHaveLength(1);
+  });
+
+  it('descarta incluso un fallo antiguo tras cambiar de filtro', () => {
+    expect(typeof createListLoadState).toBe('function');
+    const state = createListLoadState(30);
+    const old = state.start(30)!;
+    state.reset();
+    const filtered = state.start()!;
+    expect(filtered.limit).toBe(30);
+    expect(state.finish(old, true)).toBe(false);
+    expect(state.finish(old, false)).toBe(false);
+    expect(state.finish(filtered, true)).toBe(true);
+    expect(state.limit).toBe(30);
+  });
+});
+
+describe('foco de la lista', () => {
+  it('elige la primera entrada nueva aunque cambie el orden', () => {
+    expect(typeof nextEntryFocus).toBe('function');
+    expect(nextEntryFocus(['a', 'b'], ['b', 'c', 'a', 'd'])).toBe('c');
+  });
+
+  it('vuelve a la última entrada disponible si desaparece el botón y no hay nuevas', () => {
+    expect(typeof nextEntryFocus).toBe('function');
+    expect(nextEntryFocus(['a', 'b', 'c'], ['a', 'b'])).toBe('b');
+  });
+
+  it('al retirar una entrada prefiere la siguiente que siga visible', () => {
+    expect(typeof nextEntryFocus).toBe('function');
+    expect(nextEntryFocus(['a', 'b', 'c', 'd'], ['a', 'd', 'e'], 'b')).toBe('d');
+  });
+
+  it('elige la anterior o el encabezado cuando no hay siguiente', () => {
+    expect(typeof nextEntryFocus).toBe('function');
+    expect(nextEntryFocus(['a', 'b'], ['a'], 'b')).toBe('a');
+    expect(nextEntryFocus(['b'], [], 'b')).toBeUndefined();
+  });
+});
+
+it('trunca a 40 caracteres contando la elipsis y conserva entero un emoji', () => {
+  expect(typeof truncateSourceTitle).toBe('function');
+  const prefix = 'a'.repeat(38);
+  expect(truncateSourceTitle(`${prefix}😀b`)).toBe(`${prefix}😀b`);
+  expect(truncateSourceTitle(`${prefix}😀bc`)).toBe(`${prefix}😀…`);
 });

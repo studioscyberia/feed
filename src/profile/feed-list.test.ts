@@ -48,4 +48,17 @@ describe('lista del perfil', () => {
     expect(filtered).toMatchObject({ entries: [book], total: 1, hasMore: false });
     expect(filtered.sources.size).toBe(2);
   });
+
+  it('conserva la primera aparición en el orden final antes de contar y paginar', async () => {
+    const newer = { ...video, published: '2026-11-23', title: 'Versión más reciente' };
+    await putFile(store, sedimentPath(video.source, retrieved.slice(0, 10)), [video, newer].map((item) => JSON.stringify(item)).join('\n'));
+    expect(await buildFeedList(store, { ...opts, limit: 1 })).toMatchObject({ entries: [newer], total: 2, hasMore: true });
+    expect(await buildFeedList(store, { ...opts, offset: 1 })).toMatchObject({ entries: [book], total: 2, hasMore: false });
+  });
+
+  it('conserva la misma clave si aparece en fuentes diferentes', async () => {
+    const otherSource = { ...book, key: video.key };
+    await putFile(store, sedimentPath(book.source, retrieved.slice(0, 10)), JSON.stringify(otherSource));
+    expect(await buildFeedList(store, opts)).toMatchObject({ entries: [video, otherSource], total: 2, hasMore: false });
+  });
 });

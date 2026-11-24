@@ -28,6 +28,11 @@ describe('catálogo de textos', () => {
     expect(t('backup.saved', { filename: 'a.mundo' })).toContain('a.mundo');
   });
 
+  it('expresa cuántas entradas se muestran y cuántas hay en total', () => {
+    expect(t('feed.list.showing', { count: 30, total: 35 })).toBe('Mostrando 30 de 35');
+    expect(t('feed.list.showing', { count: 0, total: 0 })).toBe('Mostrando 0 de 0');
+  });
+
   it('los componentes no llevan texto visible escrito a mano', () => {
     // Heurística: texto español con tildes o signos entre etiquetas, fuera de {llaves}.
     const offenders: string[] = [];
