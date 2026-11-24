@@ -21,5 +21,6 @@ Orden sugerido: de lo que más te enseña del proyecto a lo menos.
 | 13 | `src/collector/feed-xml.ts` · `pickDiscoveredFeed` | Qué feed seguir cuando una página anuncia varios. | Elige el primero en el orden del documento. Puedes probar preferencias por formato o por título. |
 | 14 | `src/app/autosave.ts` · `onCorruptProfile` | Cómo recuperar el arranque si el perfil local no se puede abrir. | Renombra la maleta con la fecha, avisa y abre un feed vacío. La copia original queda disponible. |
 | 15 | `src/app/time.ts` · `relativeUnit` | Cuándo cambiar de días a semanas, meses y años. | Semana desde 7 días, mes desde 30 y año desde 365. Prueba qué se lee mejor con fechas de calendario o dejando todo en días. |
+| 16 | `src/collector/backfill.ts` · `backfillFields` | Qué campos de una entrada guardada pueden completarse con lo que acaba de llegar. | Rellena miniatura, duración y fecha de publicación solo cuando faltan. Conserva los valores guardados y los demás campos de `extra`. |
 
 No hay notas en `docs/aprendizaje/<tarea>.md` todavía: las crearás al reescribir cada pieza.

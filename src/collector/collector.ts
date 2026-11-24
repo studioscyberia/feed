@@ -2,22 +2,26 @@
  * El recolector (D58, D60; ADR 0007): recorre las fuentes, deja sedimento y estado en el almacén.
  * Idempotente: correrlo dos veces no duplica. Nunca tiene la llave: no firma ni publica (D62).
  */
+import { concatBytes } from '@noble/hashes/utils.js';
 import type {
-  CollectContext, Collector, CollectorBudget, Connector, IsoDateTime, NodeId, RunReport, SedimentItem, SourceNode, SourceState, Store, Stored, Transport,
+  CollectContext, Collector, CollectorBudget, Connector, IsoDateTime, NodeId, RunReport, SedimentItem, SourceNode, SourceState, Store, Stored, Transport, WriteOp,
 } from '../contracts';
 import { SCHEMA_VERSION } from '../contracts';
 import { t } from '../app/i18n';
 import { codec } from '../core/codec';
 import { uuidOf } from '../core/ids';
 import { listPaths, putFile, readText } from '../stores/memory';
+import { planBackfill } from './backfill';
 import { feedXml, type FeedCollectResult } from './feed-xml';
 import { TransportFailure } from './transport';
 
 const SEEN_LIMIT = 2000;
 const MAX_TEXT_CHARS = 8000;
 
+type FeedSourceReport = RunReport['sources'][number] & { duplicateOf?: NodeId };
+
 interface FeedRunReport extends RunReport {
-  sources: (RunReport['sources'][number] & { duplicateOf?: NodeId })[];
+  sources: FeedSourceReport[];
 }
 
 export const sedimentPath = (source: NodeId, day: string) => `sediment/${uuidOf(source)}/${day}.jsonl`;
@@ -103,6 +107,7 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
   return {
     async run(store: Store, opts: { now: IsoDateTime; budget: CollectorBudget; only?: NodeId[] }): Promise<FeedRunReport> {
       const report: FeedRunReport = { started: opts.now, finished: opts.now, sources: [], expired: 0 };
+      const backfill: { entry: FeedSourceReport; items: SedimentItem[] }[] = [];
       let requests = 0;
       const transport: Transport = {
         kind: deps.transport.kind,
@@ -166,26 +171,54 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
             };
             await putFile(store, stored.path, codec.serialize({ ...stored, node: updated }));
           }
-          report.sources.push({ source: source.id, transport: deps.transport.kind, newItems: fresh.length });
+          const entry = { source: source.id, transport: deps.transport.kind, newItems: fresh.length };
+          report.sources.push(entry);
+          const seenItems = result.items.filter((i) => seen.has(i.key));
+          if (seenItems.length) backfill.push({ entry, items: seenItems });
         } catch (e) {
           const err = describeError(e, opts.now);
           await putFile(store, statePath(source.id), JSON.stringify({ ...prev, lastRun: opts.now, lastError: err }, null, 2));
           report.sources.push({ source: source.id, transport: deps.transport.kind, newItems: 0, error: err });
         }
       }
+      await applyBackfill(store, backfill, opts.now);
       report.finished = opts.now;
       return report;
     },
   } satisfies Collector;
 }
 
+async function applyBackfill(store: Store, candidates: { entry: FeedSourceReport; items: SedimentItem[] }[], now: IsoDateTime): Promise<void> {
+  const writes: WriteOp[] = [];
+  try {
+    for (const { entry, items } of candidates) {
+      const planned = await planBackfill(store, entry.source, items);
+      if (planned === null) {
+        console.warn(`Se omitió el relleno de la fuente ${entry.source} porque su sedimento supera 5.000 líneas.`);
+      } else {
+        writes.push(...planned);
+      }
+    }
+    if (!writes.length) return;
+    if (!store.capabilities.atomicBatch) throw new Error('El almacén no admite un lote atómico.');
+    const result = await store.apply(writes);
+    if (result.failed) throw new Error(`${result.failed.code}: ${result.failed.message}`);
+  } catch (cause) {
+    const detail = `Falló el relleno del sedimento: ${cause instanceof Error ? cause.message : String(cause)}`;
+    for (const { entry } of candidates) entry.error = { at: now, code: 'parse', detail };
+    console.warn(detail);
+  }
+}
+
 async function appendSediment(store: Store, source: NodeId, items: SedimentItem[], now: IsoDateTime): Promise<void> {
   if (items.length === 0) return;
   const day = now.slice(0, 10);
   const path = sedimentPath(source, day);
-  const existing = (await readText(store, path)) ?? '';
+  const existing = (await store.read(path)) ?? new Uint8Array();
   const lines = items.map((i) => JSON.stringify(i)).join('\n');
-  await putFile(store, path, `${existing}${existing && !existing.endsWith('\n') ? '\n' : ''}${lines}\n`);
+  const separator = existing.length && existing.at(-1) !== 10 ? '\n' : '';
+  const added = new TextEncoder().encode(`${separator}${lines}\n`);
+  await putFile(store, path, concatBytes(existing, added));
 }
 
 function describeError(e: unknown, at: IsoDateTime): NonNullable<SourceState['lastError']> {
