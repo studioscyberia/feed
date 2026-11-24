@@ -54,8 +54,13 @@ describe('firstContentImage', () => {
   it.each([
     'libro-711x1024.jpg', 'foto-801x1200.png', 'portada-221x165.jpg', 'foto-300x200.jpg',
     'google-pixel-9.jpg', 'pixel-art-gato.png', 'avatars-of-heroes.jpg',
+    'foto_1x1.jpg', 'foto-1x1.jpg', '/-1x1.jpg', 'foto_1x1.png',
     'https://pixel.test/portada.jpg', 'https://x.test/pixel.assets/portada.jpg',
     'https://i1.wp.com/blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgKDFo.jpg',
+    'https://facebook.com/tr/portada.jpg', 'https://facebook.com/travel.jpg',
+    'https://facebook.com/imagenes/tr', 'https://x.test/facebook.com/tr?u=1',
+    'https://x.test/portada.jpg?u=facebook.com/tr',
+    'https://google-analytics.com.ejemplo.test/collect', 'https://list-manage.com/portada.jpg',
   ])('acepta la portada %s', (url) => {
     expect(feeds.firstContentImage('<img src="' + url + '">', base)).toEqual(media(new URL(url, base).href));
   });
@@ -67,7 +72,11 @@ describe('firstContentImage', () => {
     'https://x.test/track/open?id=1', 'https://ad.doubleclick.net/x',
     'https://x.test/pixel/a.jpg', 'https://x.test/stats.gif', 'https://x.test/b.gif',
     'https://x.test/_/stat', 'https://pixel.wp.com/g.gif', 'https://stats.wordpress.com/g.gif',
-    'https://x.test/avatar42.png',
+    'https://x.test/avatar42.png', '/avatar-42.png', '/avatar.png', '/avatar.jpg', '/avatar.gif', '/avatar.webp',
+    '/1x1.png', '/foto_1x1.gif', '/foto-1x1-animada.gif', '/__utm.gif',
+    'https://list-manage.com/track/open.php?u=1', 'https://blog.list-manage.com/track/open.php?u=1',
+    'https://facebook.com/tr?u=1', 'https://www.facebook.com/tr/?u=1',
+    'https://google-analytics.com/collect', 'https://www.google-analytics.com/collect',
   ])('rechaza el marcador %s', (url) => {
     expect(feeds.firstContentImage('<img src="' + url + '">', base)).toBeUndefined();
   });

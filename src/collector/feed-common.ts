@@ -53,13 +53,25 @@ export function imageRef(href: unknown, base?: string, mediaType = 'image/*'): E
 const HTML_RAW_TEXT = new Set(['script', 'style', 'title', 'textarea']);
 const DISCOVERY_ATTRIBUTES = new Set(['rel', 'type', 'href', 'title']);
 const IMAGE_ATTRIBUTES = new Set(['src', 'data-src', 'data-lazy-src', 'data-original', 'srcset', 'width', 'height', 'class', 'alt']);
+// El prefijo consume el host y los directorios para buscar solo en el nombre final de la ruta.
+const IMAGE_FILENAME_PREFIX = /^(?:(?:https?:)?\/\/[^/?#]+\/|(?!(?:https?:)?\/\/))(?:[^?#]*\/)?/;
+const IMAGE_FILENAME_MARKERS = [
+  /1x1(?:\.[^./?#]+)?/,
+  // En los GIF también cuenta un token 1x1 dentro del nombre.
+  /(?=[^/?#]*\.gif(?=[?#]|$))(?:[^/?#]*[._-])?1x1[._-][^/?#]*/,
+  /avatar\.(?:png|jpe?g|gif|webp|avif|svg|bmp|ico|tiff?)/,
+  /__utm\.gif/,
+].map((pattern) => pattern.source).join('|');
 const IMAGE_URL_MARKER = new RegExp([
   /\/emoji\/|\/ads\/|doubleclick/,
-  /(?:^|[/_.-])1x1(?=[._?#-]|$)/,
+  new RegExp(`${IMAGE_FILENAME_PREFIX.source}(?:${IMAGE_FILENAME_MARKERS})(?=[?#]|$)`),
   /(?:^|\/)(?:pixel|spacer|blank)(?:\/|(?:\.[^./?#]+)?(?=[?#]|$))/,
   /(?:^|\/)avatars?\/|(?:^|\/)avatars?(?:\d+|-[a-z0-9_]+)(?:\.[^./?#]+)?(?=[?#]|$)/,
   /(?:^|\/)(?:track\/open|stats\.gif|b\.gif|_\/stat)(?=[/?#]|$)/,
   /^(?:https?:)?\/\/(?:[^/?#]+\.)?(?:gravatar\.com|pixel\.wp\.com|stats\.wordpress\.com)(?=[:/?#]|$)/,
+  /^(?:https?:)?\/\/(?:[^.:/?#@]+\.)*google-analytics\.com\.?(?::\d+)?(?=[/?#]|$)/,
+  /^(?:https?:)?\/\/(?:[^.:/?#@]+\.)*facebook\.com\.?(?::\d+)?\/tr\/?(?=[?#]|$)/,
+  /^(?:https?:)?\/\/(?:[^.:/?#@]+\.)*list-manage\.com\.?(?::\d+)?\/track\//,
 ].map((pattern) => pattern.source).join('|'), 'i');
 
 export function* tagAttributes(html: string, wanted: 'base' | 'link' | 'img', headOnly = false): Generator<Map<string, string>> {

@@ -8,7 +8,7 @@ import { SCHEMA_VERSION } from '../contracts';
 import { t } from '../app/i18n';
 import { absolute, checkHttpStatus, FeedParseError, feedRequest, firstContentImage, imageRef, itemKey, publicFeedUrl, tagAttributes, type EntryImage } from './feed-common';
 import { probeCandidates } from './probe-candidates';
-import { clip, decodeEntities, htmlToText } from './text';
+import { clip, decodeEntities, htmlToText, titleToText } from './text';
 import { RequestBudgetFailure } from './transport';
 import { wpJson, wpPostsUrl } from './wp-json';
 
@@ -19,8 +19,8 @@ export interface FeedCollectResult extends CollectResult {
   title?: string;
   discoveredUrl?: string;
   discoveredConnector?: string;
-  /** La consulta reducida de WordPress completó la recolección. */
-  wpContent?: false;
+  /** Fecha para volver a pedir content a WordPress. null borra la fecha guardada. */
+  wpContentRetryAfter?: string | null;
 }
 
 const MAX_PROBES = 8;
@@ -205,7 +205,7 @@ function build(source: SourceNode, ctx: CollectContext, raw: {
     key: itemKey(source.id, raw.id),
     source: source.id,
     ...(raw.url ? { url: raw.url } : {}),
-    title: clip(decodeEntities(htmlToText(raw.title)) || raw.url || 'Sin título', 300),
+    title: clip(decodeEntities(titleToText(raw.title)) || raw.url || 'Sin título', 300),
     ...(summary ? { summary } : {}),
     ...(full ? { text: full } : {}),
     ...(raw.author ? { author: clip(raw.author, 120) } : {}),
@@ -246,7 +246,7 @@ function fromRss(source: SourceNode, ctx: CollectContext, channel: Node, base: s
       image: media.image ?? firstContentImage(html, imageBase) ?? firstContentImage(summaryHtml, imageBase),
     });
   });
-  return { items, state: ctx.state, title: htmlToText(text(channel.title)) };
+  return { items, state: ctx.state, title: titleToText(text(channel.title)) };
 }
 
 function fromAtom(source: SourceNode, ctx: CollectContext, feed: Node, base: string): FeedCollectResult {
@@ -276,7 +276,7 @@ function fromAtom(source: SourceNode, ctx: CollectContext, feed: Node, base: str
       image: media.image ?? firstContentImage(html, imageBase) ?? firstContentImage(summaryHtml, imageBase),
     });
   });
-  return { items, state: ctx.state, title: htmlToText(text(feed.title)) };
+  return { items, state: ctx.state, title: titleToText(text(feed.title)) };
 }
 
 function fromJsonFeed(source: SourceNode, ctx: CollectContext, feed: Node, base: string): FeedCollectResult {
@@ -297,7 +297,7 @@ function fromJsonFeed(source: SourceNode, ctx: CollectContext, feed: Node, base:
       image: imageRef(it.image, base) ?? imageRef(it.banner_image, base) ?? firstContentImage(html, url ?? base),
     });
   });
-  return { items, state: ctx.state, title: text(feed.title) };
+  return { items, state: ctx.state, title: titleToText(text(feed.title)) };
 }
 
 export function parseFeed(source: SourceNode, ctx: CollectContext, body: Uint8Array, baseUrl: string): FeedCollectResult {

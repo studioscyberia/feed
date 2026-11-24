@@ -13,6 +13,8 @@ const endpoint = page + 'wp-json/wp/v2/posts?per_page=20&_embed=wp:featuredmedia
 const withoutContent = endpoint.replace(',content,', ',');
 const budget = { maxRequests: 5, maxMs: 60_000, perHostConcurrency: 1 };
 const next = '2026-11-16T12:00:00.000Z';
+const retryAfter = '2026-11-22T12:00:00.000Z';
+const afterRetry = '2026-11-23T12:00:00.000Z';
 const post = { id: 1, link: page + 'entrada', title: { rendered: 'Una entrada' } };
 const featured = {
   ...post, id: 2,
@@ -21,12 +23,12 @@ const featured = {
 const withImage = { ...post, content: { rendered: '<img src="/portada.jpg">' } };
 const oversized = JSON.stringify([{ ...withImage, content: { rendered: 'x'.repeat(3_000_000) } }]);
 
-async function setup(url = endpoint) {
+async function setup(url = endpoint, params: Record<string, string | boolean> = {}) {
   const store = new MemoryStore();
   const source = {
     ...newSource(newNodeId(), url, 'Blog', NOW),
     connector: url === page ? 'feed-xml' : 'wp-json',
-    params: { datoPropio: true },
+    params: { datoPropio: true, ...params },
   };
   const stored = { ...storedFrom(source), unknown: { campoLibre: ['propio'] } };
   await putFile(store, stored.path, codec.serialize(stored));
@@ -67,8 +69,9 @@ describe('WordPress sin contenido cuando excede el límite', () => {
     expect(plain?.media).toBeUndefined();
     expect(declared?.media?.[0]?.url).toBe(page + 'destacada.jpg');
     expect(await readSources(store)).toMatchObject([{
-      id: source.id, url: withoutContent, connector: 'wp-json', params: { wpContent: false, datoPropio: true },
+      id: source.id, url: withoutContent, connector: 'wp-json', params: { wpContentRetryAfter: retryAfter, datoPropio: true },
     }]);
+    expect((await readSources(store))[0]?.params).not.toHaveProperty('wpContent');
     expect(codec.parse(stored.path, (await store.read(stored.path))!).unknown).toEqual(stored.unknown);
     expect(apply.mock.calls.flatMap(([ops]) => ops).filter((op) => op.path === stored.path)).toHaveLength(1);
     expect(await readState(store, source.id)).toMatchObject({ etag: 'reducida' });
@@ -79,6 +82,99 @@ describe('WordPress sin contenido cuando excede el límite', () => {
     expect(fetch.mock.calls.map(([input]) => String(input))).toEqual([withoutContent]);
     expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get('If-None-Match')).toBe('reducida');
     expect(apply).not.toHaveBeenCalled();
+  });
+
+  it('vuelve a pedir content al vencer la fecha y la borra en una sola escritura', async () => {
+    const { store, stored } = await setup(withoutContent, { wpContentRetryAfter: retryAfter });
+    const transport = new FakeTransport({ [endpoint]: { body: JSON.stringify([withImage]), headers: { etag: 'completa' } } });
+    await putFile(store, statePath(stored.node.id), JSON.stringify({ source: stored.node.id, seen: [], etag: 'reducida' }));
+    const apply = vi.spyOn(store, 'apply');
+    const report = await makeCollector({ transport }).run(store, { now: retryAfter, budget });
+
+    expect(report.sources[0]).toMatchObject({ newItems: 1 });
+    expect(transport.requests.map(({ url }) => url)).toEqual([endpoint]);
+    expect(transport.requests[0]?.conditional).toBeUndefined();
+    expect((await readSediment(store))[0]?.media?.[0]?.url).toBe(page + 'portada.jpg');
+    expect((await readSources(store))[0]).toMatchObject({ url: endpoint, params: { datoPropio: true } });
+    expect((await readSources(store))[0]?.params).not.toHaveProperty('wpContentRetryAfter');
+    expect(codec.parse(stored.path, (await store.read(stored.path))!).unknown).toEqual(stored.unknown);
+    expect(apply.mock.calls.flatMap(([ops]) => ops).filter((op) => op.path === stored.path)).toHaveLength(1);
+    expect(await readState(store, stored.node.id)).toMatchObject({ etag: 'completa' });
+  });
+
+  it('renueva siete días desde la corrida cuando content vuelve a resultar excesivo', async () => {
+    const { store, stored } = await setup(withoutContent, { wpContentRetryAfter: retryAfter });
+    const { fetch, collector } = limitedTransport();
+    const apply = vi.spyOn(store, 'apply');
+    const report = await collector.run(store, { now: afterRetry, budget });
+
+    expect(report.sources[0]).toMatchObject({ newItems: 2 });
+    expect(fetch.mock.calls.map(([input]) => String(input))).toEqual([endpoint, withoutContent]);
+    expect((await readSources(store))[0]).toMatchObject({ url: withoutContent, params: {
+      datoPropio: true, wpContentRetryAfter: '2026-11-30T12:00:00.000Z',
+    } });
+    expect(apply.mock.calls.flatMap(([ops]) => ops).filter((op) => op.path === stored.path)).toHaveLength(1);
+  });
+
+  it.each([
+    ['wpContentRetryAfter', 'basura'],
+    ['wpContentRetryAfter', 'December 1, 2030'],
+    ['wpContentRetryAfter', '2030-02-30T12:00:00.000Z'],
+    ['wpContent', false],
+  ] as const)('pide content cuando %s vale %j y se trata como vencido', async (key, value) => {
+    const { store } = await setup(withoutContent, { [key]: value });
+    const transport = new FakeTransport({ [endpoint]: { body: JSON.stringify([post]) } });
+    const report = await makeCollector({ transport }).run(store, { now: NOW, budget });
+
+    expect(report.sources[0]).toMatchObject({ newItems: 1 });
+    expect(transport.requests.map(({ url }) => url)).toEqual([endpoint]);
+    expect((await readSources(store))[0]?.params).not.toHaveProperty('wpContentRetryAfter');
+  });
+
+  it('conserva la consulta personalizada con content para recuperarla al vencer la fecha', async () => {
+    const custom = endpoint.replace(/_fields=.*/, '_fields=id,link,title,content&categories=7');
+    const { store } = await setup(custom);
+    let fullIsTooLarge = true;
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+      const fields = new URL(String(input)).searchParams.get('_fields')!.split(',');
+      return new Response(fullIsTooLarge && fields.includes('content') ? oversized : JSON.stringify([post]));
+    });
+    const collector = makeCollector({ transport: new TauriTransport(fetch) });
+    await collector.run(store, { now: NOW, budget });
+    const reduced = new URL(String(fetch.mock.calls[1]?.[0]));
+    expect(reduced.searchParams.get('_fields')?.split(',')).not.toContain('content');
+    expect(reduced.searchParams.get('categories')).toBe('7');
+
+    fullIsTooLarge = false;
+    fetch.mockClear();
+    await collector.run(store, { now: afterRetry, budget });
+    expect(fetch.mock.calls.map(([input]) => String(input))).toEqual([custom]);
+    expect((await readSources(store))[0]?.params).not.toHaveProperty('wpContentRetryAfter');
+  });
+
+  it('si incluso la variante reducida supera 2 MB, cuesta dos peticiones por corrida y no guarda nada', async () => {
+    const { source, store } = await setup();
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(oversized));
+    const collector = makeCollector({ transport: new TauriTransport(fetch) });
+    const apply = vi.spyOn(store, 'apply');
+
+    for (const now of [NOW, next]) {
+      fetch.mockClear();
+      const report = await collector.run(store, { now, budget });
+      expect(report.sources[0]).toMatchObject({ newItems: 0, error: { code: 'too-large' } });
+      expect(fetch.mock.calls.map(([input]) => String(input))).toEqual([endpoint, withoutContent]);
+    }
+    expect(apply).not.toHaveBeenCalled();
+    expect(await readSources(store)).toEqual([source]);
+  });
+
+  it('conserva el texto del título después de un comentario sin cierre', async () => {
+    const { store } = await setup();
+    const entry = { ...post, title: { rendered: 'Cómo usar <!-- en HTML' }, excerpt: { rendered: 'Inicio <!-- oculto' } };
+    const transport = new FakeTransport({ [endpoint]: { body: JSON.stringify([entry]) } });
+    await makeCollector({ transport }).run(store, { now: NOW, budget });
+
+    expect((await readSediment(store))[0]).toMatchObject({ title: 'Cómo usar <!-- en HTML', summary: 'Inicio' });
   });
 
   it('una respuesta 500 falla sin reintentar ni cambiar la fuente', async () => {

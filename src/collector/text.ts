@@ -21,10 +21,18 @@ function decodeEntity(whole: string, name: string): string {
     const code = name[1]?.toLowerCase() === 'x' ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
     return code >= 32 && code <= 0x10ffff ? String.fromCodePoint(code) : ' ';
   }
-  return String(NAMED[name] ?? whole);
+  return Object.hasOwn(NAMED, name) ? NAMED[name]! : whole;
 }
 
 export function htmlToText(html: string): string {
+  return scanText(html, false);
+}
+
+export function titleToText(raw: string): string {
+  return scanText(raw.slice(0, 2_000), true);
+}
+
+function scanText(html: string, lenient: boolean): string {
   const tokens = /[^ \t\f\v\u00a0\n<>&"']+|[ \t\f\v\u00a0]+|\n+|[<>&"']/y;
   const horizontal = /^[ \t\f\v\u00a0]/;
   const tagInitial = /^[a-z!?/]/i;
@@ -80,7 +88,17 @@ export function htmlToText(html: string): string {
         }
         const unfinished = (name === 'script' || name === 'style')
           && blockBoundary.test(html[opening.lastIndex] ?? '');
-        if (!quote && (comment || unfinished)) break;
+        if (!quote) {
+          if (!lenient && (comment || unfinished)) break;
+          if (comment) {
+            // En un título, un «>» suelto tampoco cierra el comentario literal.
+            if (separator) parts.push(separator);
+            parts.push('<!--');
+            separator = '';
+            cursor = start + 4;
+            continue;
+          }
+        }
       }
 
       lineBreak.lastIndex = start;

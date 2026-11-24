@@ -1,5 +1,41 @@
 import { describe, expect, it } from 'vitest';
-import { htmlToText } from './text';
+import { decodeEntities, htmlToText, titleToText } from './text';
+
+describe('entidades de texto', () => {
+  it.each(['x &constructor; y', '&toString;', '&__proto__;', '&hasOwnProperty;'])('conserva %s como texto literal', (raw) => {
+    expect(decodeEntities(raw)).toBe(raw);
+    expect(htmlToText(raw)).toBe(raw);
+  });
+
+  it('sigue decodificando &amp;', () => {
+    expect(decodeEntities('&amp;')).toBe('&');
+    expect(htmlToText('&amp;')).toBe('&');
+  });
+});
+
+describe('titleToText', () => {
+  it.each([
+    ['Por qué <script> bloquea el render', 'Por qué bloquea el render'],
+    ['Cómo usar <!-- en HTML', 'Cómo usar <!-- en HTML'],
+    ['Cómo usar <!-- y > en HTML', 'Cómo usar <!-- y > en HTML'],
+    ['Guía de <style> y CSS en 2026', 'Guía de y CSS en 2026'],
+    ['A &lt;script&gt; B', 'A <script> B'],
+    ['  Café &amp; <b>libros</b>  ', 'Café & libros'],
+    ['A<script>oculto</script><!-- también -->B', 'A B'],
+  ])('convierte %s en %s', (raw, expected) => {
+    expect(titleToText(raw)).toBe(expected);
+  });
+
+  it('recorta 2 MB de aperturas de script a 2.000 caracteres en menos de 200 ms', () => {
+    const raw = '<script '.repeat(250_000);
+    const start = performance.now();
+    const result = titleToText(raw);
+    const ms = performance.now() - start;
+    console.info('título, 2 MB: %s ms', ms.toFixed(2));
+    expect(result).toBe('<script '.repeat(250).trimEnd());
+    expect(ms).toBeLessThan(200);
+  });
+});
 
 describe('htmlToText', () => {
   // Salidas registradas con la implementación del commit 4507f86.
@@ -92,8 +128,26 @@ describe('rendimiento de htmlToText', () => {
     expect(ms).toBeLessThan(2000);
   });
 
-  it.each(pathologicalBlocks)('escala de 50 a 200 KB con %s', (name, unit) => {
-    const inputs = [50_000, 100_000, 200_000].map((size) => repeatTo(unit, size));
+  it.each([
+    ['scripts cerrados y uno sin cierre', () => ['<script>x</script>'.repeat(27_777) + '<script>', ''] as const],
+    ['< seguido de espacios', () => ['<' + ' '.repeat(1_000_000), '<'] as const],
+    ['<br seguido de espacios sin >', () => ['<br' + ' '.repeat(1_000_000), '<br'] as const],
+    ['entidad numérica con un millón de dígitos', () => ['A &#' + '9'.repeat(1_000_000) + '; B', 'A B'] as const],
+    ['entidad numérica de un millón de dígitos sin punto y coma', () => {
+      const html = '&#' + '9'.repeat(1_000_000);
+      return [html, html] as const;
+    }],
+  ] as const)('procesa %s en menos de 2 s', (_, input) => {
+    const [html, expected] = input();
+    const start = performance.now();
+    const result = htmlToText(html);
+    const ms = performance.now() - start;
+    expect(result).toBe(expected);
+    expect(ms).toBeLessThan(2000);
+  });
+
+  it.each(pathologicalBlocks)('escala de 200 a 800 KB con %s', (name, unit) => {
+    const inputs = [200_000, 400_000, 800_000].map((size) => repeatTo(unit, size));
     for (const html of inputs) measure(html);
     const samples = inputs.map((): number[] => []);
     // Intercala tamaños para que la carga de otros procesos afecte a todas las muestras.
@@ -105,7 +159,7 @@ describe('rendimiento de htmlToText', () => {
     }
     const [small, middle, large] = samples.map((times) => times.sort((a, b) => a - b)[4]!) as [number, number, number];
     const ratio = large / small;
-    console.info('%s, 50/100/200 KB: %s/%s/%s ms (×%s entre extremos)',
+    console.info('%s, 200/400/800 KB: %s/%s/%s ms (×%s entre extremos)',
       name, small.toFixed(3), middle.toFixed(3), large.toFixed(3), ratio.toFixed(2));
     expect(ratio).toBeLessThan(8);
   }, 30_000);

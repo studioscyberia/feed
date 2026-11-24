@@ -43,6 +43,18 @@ describe('conector de feeds', () => {
   const cover = '<p>Contenido</p><img src="portada.jpg">';
 
   it.each([
+    ['RSS', '<rss><channel><title>Guía de &lt;style&gt; y CSS</title><item><title>Por qué &lt;script&gt; bloquea el render</title><description><![CDATA[Inicio <script>oculto]]></description></item></channel></rss>'],
+    ['Atom', '<feed><title>Guía de &lt;style&gt; y CSS</title><entry><title>Por qué &lt;script&gt; bloquea el render</title><summary><![CDATA[Inicio <script>oculto]]></summary></entry></feed>'],
+    ['JSON Feed', JSON.stringify({ version: 'https://jsonfeed.org/version/1.1', title: 'Guía de <style> y CSS', items: [
+      { id: '1', title: 'Por qué <script> bloquea el render', summary: 'Inicio <script>oculto' },
+    ] })],
+  ])('%s conserva el texto de los títulos y corta un bloque sin cierre en el resumen', (_, body) => {
+    const result = parseFeed(src, ctx(), bytes(body), src.url);
+    expect(result.title).toBe('Guía de y CSS');
+    expect(result.items[0]).toMatchObject({ title: 'Por qué bloquea el render', summary: 'Inicio', text: 'Inicio' });
+  });
+
+  it.each([
     ['RSS con content:encoded', '<rss><channel><item><link>/entrada/uno</link>' + htmlField('content:encoded', cover) + htmlField('description', '<img src="/resumen.jpg">') + '</item></channel></rss>', 'https://ejemplo.test/entrada/portada.jpg'],
     ['RSS con description', '<rss><channel><item>' + htmlField('description', cover) + '</item></channel></rss>', 'https://ejemplo.test/portada.jpg'],
     ['Atom con content', '<feed><entry><link href="/entrada/uno"/><content type="html">&lt;p&gt;Contenido&lt;/p&gt;&lt;img src="portada.jpg"&gt;</content>' + htmlField('summary', '<img src="/resumen.jpg">') + '</entry></feed>', 'https://ejemplo.test/entrada/portada.jpg'],

@@ -145,7 +145,9 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
           const url = result.discoveredUrl ?? source.url;
           const nextConnector = result.discoveredConnector ?? source.connector;
           const destinationChanged = url !== source.url || nextConnector !== source.connector;
-          const wpContentChanged = result.wpContent === false && source.params?.wpContent !== false;
+          const retryAfter = result.wpContentRetryAfter;
+          const previousRetry = source.params?.wpContentRetryAfter;
+          const retryChanged = retryAfter !== undefined && (retryAfter ?? undefined) !== previousRetry;
           if (result.discoveredUrl) {
             const duplicate = (await readSources(store)).find((other) => other.id !== source.id && other.url === url);
             if (duplicate) {
@@ -160,7 +162,7 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
           const title = source.params?.autoTitle ? result.title : undefined;
           const seen = new Set(prev.seen);
           const fresh = result.items.filter((i) => !seen.has(i.key));
-          const unchanged = !destinationChanged && fresh.length === 0 && result.state.etag === prev.etag && result.state.lastModified === prev.lastModified;
+          const unchanged = !destinationChanged && !retryChanged && fresh.length === 0 && result.state.etag === prev.etag && result.state.lastModified === prev.lastModified;
           const writes: Extract<WriteOp, { op: 'put' }>[] = [];
           if (!unchanged) {
             const sediment = await planSedimentAppend(store, source.id, fresh, opts.now);
@@ -169,24 +171,22 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
             delete next.lastError;
             writes.push({ op: 'put', path: statePath(source.id), data: encoder.encode(JSON.stringify(next, null, 2)) });
           }
-          if (destinationChanged || title || wpContentChanged) {
+          if (destinationChanged || title || retryChanged) {
+            const params = { ...source.params };
+            if (title) params.autoTitle = false;
+            if (retryAfter === null) delete params.wpContentRetryAfter;
+            else if (retryAfter !== undefined) params.wpContentRetryAfter = retryAfter;
             const updated = {
               ...source,
               url,
               connector: nextConnector,
               updated: opts.now,
               ...(title ? { title } : {}),
-              ...(title || wpContentChanged ? {
-                params: {
-                  ...source.params,
-                  ...(title ? { autoTitle: false } : {}),
-                  ...(wpContentChanged ? { wpContent: false } : {}),
-                },
-              } : {}),
+              ...(title || retryChanged ? { params } : {}),
             };
             writes.push({ op: 'put', path: stored.path, data: codec.serialize({ ...stored, node: updated }) });
           }
-          if ((destinationChanged || wpContentChanged) && store.capabilities.atomicBatch) {
+          if ((destinationChanged || retryChanged) && store.capabilities.atomicBatch) {
             // La consulta, el lector y sus validadores deben cambiar a la vez que el sedimento.
             const saved = await store.apply(writes);
             if (saved.failed) throw new Error(`${saved.failed.code}: ${saved.failed.message}`);
@@ -199,7 +199,7 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
           if (seenItems.length) backfill.push({ entry, items: seenItems });
         } catch (e) {
           const err = describeError(e, opts.now);
-          if (!(e instanceof RequestBudgetFailure && e.preserveSourceState)) {
+          if (!(e instanceof TransportFailure && e.preserveSourceState)) {
             await putFile(store, statePath(source.id), JSON.stringify({ ...prev, lastRun: opts.now, lastError: err }, null, 2));
           }
           report.sources.push({ source: source.id, transport: deps.transport.kind, newItems: 0, error: err });

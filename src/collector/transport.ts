@@ -7,15 +7,15 @@
 import type { FetchRequest, FetchResponse, Transport, TransportError } from '../contracts';
 
 export class TransportFailure extends Error {
+  // Una recolección fallida puede mantener en disco los datos de la corrida anterior.
+  preserveSourceState = false;
+
   constructor(readonly error: TransportError) {
     super(error.message);
   }
 }
 
-export class RequestBudgetFailure extends TransportFailure {
-  // Una recolección diferida puede mantener en disco los datos de la corrida anterior.
-  preserveSourceState = false;
-}
+export class RequestBudgetFailure extends TransportFailure {}
 
 export interface OutboundLog {
   (entry: { purpose: 'collect'; host: string; ok: boolean; bytesOut: number }): void;
