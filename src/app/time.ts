@@ -25,6 +25,7 @@ function relativeUnit(seconds: number): Intl.RelativeTimeFormatUnit {
 export function timeAgo(iso: string, now: Date, lang = 'es'): string {
   const seconds = (now.getTime() - Date.parse(iso)) / 1000;
   if (!Number.isFinite(seconds)) return '';
+  if (seconds < -5 * unitSeconds.minute) return '';
   if (seconds < unitSeconds.minute) {
     const formatter = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' });
     return formatter.resolvedOptions().locale.split('-')[0] === 'es'

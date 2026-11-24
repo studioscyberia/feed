@@ -9,6 +9,7 @@ import type { CollectContext, CollectResult, Connector, SedimentItem, SourceNode
 import { SCHEMA_VERSION } from '../contracts';
 import { t } from '../app/i18n';
 import { clip, decodeEntities, htmlToText } from './text';
+import { allowFeedUrl } from './url-policy';
 
 export interface FeedCollectResult extends CollectResult {
   /** Título del feed, para nombrar la fuente si la persona no le puso nombre. */
@@ -29,6 +30,8 @@ const parser = new XMLParser({
   parseAttributeValue: false,
   trimValues: true,
   processEntities: true,
+  // Estos nombres se guardan como claves inocuas que el conector ignora.
+  transformTagName: (name) => name === '__proto__' || name === 'constructor' ? `#${name}` : name,
   isArray: (name) => ['item', 'entry', 'link', 'category', 'author', 'media:group', 'media:thumbnail', 'media:content', 'enclosure'].includes(name),
 });
 
@@ -71,8 +74,14 @@ const imageType = (value: unknown) => {
 };
 
 function imageRef(href: unknown, base: string, mediaType = 'image/*'): EntryImage | undefined {
-  const url = typeof href === 'string' && href.trim() ? absolute(href, base) : undefined;
-  return url ? { url, mediaType, alt: '' } : undefined;
+  if (typeof href !== 'string' || !href.trim()) return undefined;
+  try {
+    const url = new URL(href, base);
+    if (url.protocol !== 'https:' || !allowFeedUrl(url)) return undefined;
+    return { url: url.href, mediaType, alt: '' };
+  } catch {
+    return undefined;
+  }
 }
 
 function xmlNodes(value: unknown): Node[] {

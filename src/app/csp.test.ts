@@ -14,9 +14,15 @@ it.each([
     return [name, sources];
   }));
   expect(directives.get('img-src')).toEqual(["'self'", 'data:', 'https:']);
-  for (const name of ['connect-src', 'script-src']) {
-    const sources = directives.get(name);
-    expect(sources).toBeDefined();
-    expect(sources!.join(' ')).not.toMatch(/http:|\*/);
-  }
+  expect(directives.get('connect-src')).toEqual(["'self'", 'ipc:', 'https://ipc.localhost']);
+  const scripts = directives.get('script-src');
+  expect(scripts).toBeDefined();
+  expect(scripts!.join(' ')).not.toMatch(/http:|\*/);
+});
+
+it('la miniatura se carga de forma diferida y sin enviar la referencia de origen', () => {
+  const feed = readFileSync(new URL('./Feed.svelte', import.meta.url), 'utf8');
+  const thumbnail = feed.match(/<img\b[^>]*\bclass="thumbnail"[^>]*>/)?.[0];
+  expect(thumbnail).toMatch(/\sloading="lazy"/);
+  expect(thumbnail).toMatch(/\sreferrerpolicy="no-referrer"/);
 });

@@ -76,6 +76,53 @@ describe('conector de feeds', () => {
     expect(item.media).toEqual([{ url: 'https://ejemplo.test/mayor.jpg', mediaType: 'image/*', alt: '' }]);
   });
 
+  it('resuelve la miniatura relativa contra la URL del feed XML e ignora el elemento base de HTML', () => {
+    const item = parseFeed(src, ctx(), bytes(`
+      <rss><channel>
+        <base href="https://otro.test/imagenes/"/>
+        <item><title>Entrada</title><media:thumbnail url="foto.jpg"/></item>
+      </channel></rss>
+    `), 'https://ejemplo.test/feeds/rss.xml').items[0];
+    expect(item?.media?.[0]?.url).toBe('https://ejemplo.test/feeds/foto.jpg');
+  });
+
+  it('omite una miniatura sin URL aunque tenga mayor ancho', () => {
+    const item = rss('<media:thumbnail width="480"/><media:thumbnail url="/foto.jpg" width="96"/>');
+    expect(item.media?.[0]?.url).toBe('https://ejemplo.test/foto.jpg');
+  });
+
+  it('trata un ancho no numérico como cero', () => {
+    const first = '<media:thumbnail url="/foto.jpg" width="abc"/>';
+    expect(rss(first + '<media:thumbnail url="/otra.jpg" width="0"/>').media?.[0]?.url)
+      .toBe('https://ejemplo.test/foto.jpg');
+    expect(rss(first + '<media:thumbnail url="/otra.jpg" width="1"/>').media?.[0]?.url)
+      .toBe('https://ejemplo.test/otra.jpg');
+  });
+
+  it('elige la miniatura HTTPS aunque la miniatura HTTP sea más ancha', () => {
+    const item = rss(`
+      <media:thumbnail url="http://ejemplo.test/mayor.jpg" width="480"/>
+      <media:thumbnail url="https://ejemplo.test/menor.jpg" width="96"/>
+    `);
+    expect(item.media?.[0]?.url).toBe('https://ejemplo.test/menor.jpg');
+  });
+
+  it.each(['192.168.1.1', 'localhost', '[::1]', '10.0.0.5'])(
+    'omite la miniatura HTTPS dirigida a %s',
+    (host) => {
+      expect(rss(`<media:thumbnail url="https://${host}/x.jpg"/>`).media).toBeUndefined();
+    },
+  );
+
+  it('lee la misma entrada con un elemento __proto__ y conserva Object.prototype', () => {
+    const fields = '<guid>1</guid><description>Contenido</description><media:thumbnail url="/foto.jpg"/>';
+    const expected = rss(fields);
+    const prototype = Object.getOwnPropertyDescriptors(Object.prototype);
+    const item = rss(`<__proto__><marcaDePrueba>valor</marcaDePrueba></__proto__>${fields}`);
+    expect(Object.getOwnPropertyDescriptors(Object.prototype)).toEqual(prototype);
+    expect(item).toEqual(expected);
+  });
+
   it.each([
     ['<media:group><media:content url="/foto.png" medium="image"/></media:group>', 'image/*'],
     ['<media:content url="/foto.png" type="image/png"/><enclosure url="/otra.jpg" type="image/jpeg"/>', 'image/png'],
@@ -97,10 +144,10 @@ describe('conector de feeds', () => {
     expect(json({ image: 'javascript:alert(1)' }).media).toBeUndefined();
   });
 
-  it('mantiene las entradas sin imagen y descarta esquemas ajenos a HTTP y HTTPS', () => {
+  it('mantiene las entradas sin imagen y descarta esquemas ajenos a HTTPS', () => {
     expect(rss('').media).toBeUndefined();
     expect(rss('<media:thumbnail url=" "/><media:thumbnail url="javascript:alert(1)"/><enclosure url="data:image/png;base64,AA" type="image/png"/>').media).toBeUndefined();
-    expect(rss('<media:thumbnail url="http://ejemplo.test/foto.png"/>').media?.[0]?.url).toBe('http://ejemplo.test/foto.png');
+    expect(rss('<media:thumbnail url="http://ejemplo.test/foto.png"/>').media).toBeUndefined();
   });
 
   it.each([

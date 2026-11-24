@@ -23,7 +23,10 @@ describe('tiempo desde la publicación', () => {
     [360 * day, 'hace 12 meses'],
     [365 * day, 'hace 1 año'],
     [730 * day, 'hace 2 años'],
-    [-day, 'ahora mismo'],
+    [-1, 'ahora mismo'],
+    [-300, 'ahora mismo'],
+    [-301, ''],
+    [-day, ''],
   ])('para %s segundos muestra «%s»', (seconds, expected) => {
     expect(timeAgo(before(seconds), now)).toBe(expected);
   });
