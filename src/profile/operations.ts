@@ -9,6 +9,7 @@ import { newNodeId } from '../core/ids';
 import { makeRetain, touch } from '../core/territory';
 import { expireSediment, makeCollector, newSource, readSediment, readSources } from '../collector/collector';
 import { defaultLenses, fold, refKey, territoryOf } from '../feed/fold';
+import { buildList } from '../feed/list';
 import { readNodes } from '../publisher/publish';
 import { putFile } from '../stores/memory';
 
@@ -88,6 +89,15 @@ async function firstRecipe(store: Store): Promise<RecipeNode | null> {
     if (bytes) return codec.parse(e.path, bytes).node as RecipeNode;
   }
   return null;
+}
+
+export async function buildFeedList(store: Store, opts: { sourceIds?: NodeId[]; offset: number; limit: number; now: Date }) {
+  const [nodes, sediment, allSources] = await Promise.all([readNodes(store), readSediment(store), readSources(store)]);
+  const sources = new Map(allSources.filter((source) => !source.paused).map((source) => [source.id, source]));
+  const selected = new Set(opts.sourceIds?.filter((id) => sources.has(id)) ?? sources.keys());
+  const retainedUrls = new Set(nodes.map(({ node }) => node.provenance?.originalUrl));
+  const pool = sediment.filter((item) => !item.url || !retainedUrls.has(item.url));
+  return { ...buildList(pool, { ...opts, sources: selected }), sources };
 }
 
 /** Retener: pasa un ítem del sedimento al territorio. Es un gesto de la persona, nunca automático. */

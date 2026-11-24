@@ -11,6 +11,7 @@ import { errorDetail, openAutosavedFeed, type AutosaveNotice } from './autosave'
 import { t } from './i18n';
 
 export type View = 'feed' | 'territory' | 'publish';
+export type FeedMode = 'list' | 'edition';
 
 export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 export const transport = inTauri ? new TauriTransport() : new LocalCollectorTransport('');
@@ -21,6 +22,7 @@ class AppState {
   /** Sube tras cada cambio para que las pantallas vuelvan a leer. */
   tick = $state(0);
   view = $state<View>('feed');
+  feedMode = $state<FeedMode>('list');
   /** Las 24 palabras, solo justo después de crear el perfil. */
   words = $state<string[] | null>(null);
   flash = $state<string | null>(null);
