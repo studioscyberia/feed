@@ -1,7 +1,7 @@
 /** Transporte nativo: el cliente HTTP de Rust trae feeds sin depender de CORS. */
 import { fetch as pluginFetch } from '@tauri-apps/plugin-http';
-import type { FetchRequest, FetchResponse, Transport, TransportError } from '../contracts';
-import { TransportFailure, type OutboundLog } from './transport';
+import type { FetchResponse, Transport, TransportError } from '../contracts';
+import { TransportFailure, type FetchRequestWithRedirect, type OutboundLog } from './transport';
 import { allowFeedUrl } from './url-policy';
 
 export { allowFeedUrl };
@@ -21,7 +21,7 @@ export class TauriTransport implements Transport {
     return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
   }
 
-  async fetch(req: FetchRequest): Promise<FetchResponse> {
+  async fetch(req: FetchRequestWithRedirect): Promise<FetchResponse> {
     const host = safeHost(req.url);
     let logged = false;
     let timedOut = false;
@@ -67,7 +67,7 @@ export class TauriTransport implements Transport {
         });
 
         const location = response.headers.get('location');
-        if (!REDIRECT_STATUSES.has(response.status) || !location) break;
+        if (req.redirect === 'manual' || !REDIRECT_STATUSES.has(response.status) || !location) break;
         if (redirects >= MAX_REDIRECTIONS) {
           await discardBody(response);
           throw failure(req, 'blocked', 'La fuente redirigió demasiadas veces.');
@@ -103,7 +103,9 @@ export class TauriTransport implements Transport {
         throw failure(req, 'blocked', 'La app bloqueó la dirección final de la fuente.');
       }
 
-      const body = response.status === 304 ? new Uint8Array() : await readBoundedBody(response, maxBytes, req.url);
+      const skipBody = response.status === 304 || (req.redirect === 'manual' && response.status >= 300);
+      if (skipBody) await discardBody(response);
+      const body = skipBody ? new Uint8Array() : await readBoundedBody(response, maxBytes, req.url);
       const responseHeaders: Record<string, string> = {};
       const etag = response.headers.get('etag');
       const lastModified = response.headers.get('last-modified');
@@ -160,7 +162,7 @@ async function discardBody(response: Response): Promise<void> {
   if (response.body) await response.body.cancel().catch(() => undefined);
 }
 
-function failure(req: FetchRequest, code: TransportError['code'], message: string): TransportFailure {
+function failure(req: FetchRequestWithRedirect, code: TransportError['code'], message: string): TransportFailure {
   return new TransportFailure({ code, url: req.url, message });
 }
 

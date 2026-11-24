@@ -13,6 +13,7 @@ import { uuidOf } from '../core/ids';
 import { listPaths, putFile, readText } from '../stores/memory';
 import { planBackfill } from './backfill';
 import { feedXml, type FeedCollectResult } from './feed-xml';
+import { pageRecipe } from './recipe';
 import { RequestBudgetFailure, TransportFailure } from './transport';
 import { wpJson } from './wp-json';
 
@@ -105,7 +106,7 @@ export function newSource(id: NodeId, url: string, title: string | undefined, no
 }
 
 export function makeCollector(deps: { transport: Transport; connectors?: Connector[] }) {
-  const connectors = new Map((deps.connectors ?? [feedXml, wpJson]).map((c) => [c.id, c]));
+  const connectors = new Map((deps.connectors ?? [feedXml, wpJson, pageRecipe]).map((c) => [c.id, c]));
   return {
     async run(store: Store, opts: { now: IsoDateTime; budget: CollectorBudget; only?: NodeId[] }): Promise<FeedRunReport> {
       const report: FeedRunReport = { started: opts.now, finished: opts.now, sources: [], expired: 0 };
@@ -162,7 +163,7 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
           const title = source.params?.autoTitle ? result.title : undefined;
           const seen = new Set(prev.seen);
           const fresh = result.items.filter((i) => !seen.has(i.key));
-          const unchanged = !destinationChanged && !retryChanged && fresh.length === 0 && result.state.etag === prev.etag && result.state.lastModified === prev.lastModified;
+          const unchanged = !prev.lastError && !destinationChanged && !retryChanged && fresh.length === 0 && result.state.etag === prev.etag && result.state.lastModified === prev.lastModified;
           const writes: Extract<WriteOp, { op: 'put' }>[] = [];
           if (!unchanged) {
             const sediment = await planSedimentAppend(store, source.id, fresh, opts.now);

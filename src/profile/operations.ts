@@ -8,33 +8,35 @@ import { codec, storedFrom } from '../core/codec';
 import { newNodeId } from '../core/ids';
 import { makeRetain, touch } from '../core/territory';
 import { expireSediment, makeCollector, newSource, readSediment, readSources, readStoredSources, statePath } from '../collector/collector';
+import { pageRecipe, parseRecipe } from '../collector/recipe';
+import { normalizeFeedUrl } from '../collector/url-policy';
 import { defaultLenses, fold, refKey, territoryOf } from '../feed/fold';
 import { buildList } from '../feed/list';
 import { readNodes } from '../publisher/publish';
 import { putFile } from '../stores/memory';
 
-export class InvalidUrlError extends Error {}
-
-/** Acepta solo direcciones http y https. Devuelve la dirección normalizada. */
-export function normalizeFeedUrl(input: string): string {
-  const raw = input.trim();
-  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`;
-  let u: URL;
-  try {
-    u = new URL(withScheme);
-  } catch {
-    throw new InvalidUrlError('Esa dirección no parece válida.');
-  }
-  if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new InvalidUrlError('Solo se aceptan direcciones que empiecen con http o https.');
-  if (!u.hostname.includes('.') && u.hostname !== 'localhost') throw new InvalidUrlError('Esa dirección no parece válida.');
-  return u.href;
-}
+export { InvalidUrlError, normalizeFeedUrl } from '../collector/url-policy';
 
 export async function addSource(store: Store, url: string, now: IsoDateTime, title?: string): Promise<SourceNode> {
   const normalized = normalizeFeedUrl(url);
   const existing = (await readSources(store)).find((s) => s.url === normalized);
   if (existing) return existing;
   const source = newSource(newNodeId(), normalized, title, now);
+  const stored = storedFrom(source);
+  await putFile(store, stored.path, codec.serialize(stored));
+  return source;
+}
+
+export async function addRecipeSource(store: Store, recipeText: string, now: IsoDateTime): Promise<SourceNode> {
+  const recipe = parseRecipe(recipeText);
+  const existing = (await readSources(store)).find((s) => s.url === recipe.pagina && s.connector === pageRecipe.id);
+  if (existing) return existing;
+  const source: SourceNode = {
+    ...newSource(newNodeId(), recipe.pagina, recipe.titulo, now),
+    kind: 'page',
+    connector: pageRecipe.id,
+    params: { recipe: JSON.stringify(recipe) },
+  };
   const stored = storedFrom(source);
   await putFile(store, stored.path, codec.serialize(stored));
   return source;

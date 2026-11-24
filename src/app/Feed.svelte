@@ -1,10 +1,11 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
   import { app, nowIso, transport, type FeedMode } from './state.svelte';
-  import { addSource, buildEdition, buildFeedList, InvalidUrlError, refresh, removeSource, retainItem, sourceStates, type EditionView } from '../profile/operations';
+  import { addRecipeSource, addSource, buildEdition, buildFeedList, InvalidUrlError, refresh, removeSource, retainItem, sourceStates, type EditionView } from '../profile/operations';
+  import { RecipeError } from '../collector/recipe';
   import { refKey } from '../feed/fold';
   import { createListLoadState, MAX_LIST_LIMIT, nextEntryFocus, truncateSourceTitle } from '../feed/list';
-  import type { Entry, NodeBase, NodeId, SedimentItem, SourceNode } from '../contracts';
+  import type { Entry, NodeBase, NodeId, SedimentItem, SourceNode, Store } from '../contracts';
   import WhyLine from './WhyLine.svelte';
   import { t } from './i18n';
   import { removalWarning } from './remove-source';
@@ -15,6 +16,7 @@
   type FeedList = Awaited<ReturnType<typeof buildFeedList>>;
   let url = $state('');
   let name = $state('');
+  let recipeText = $state('');
   let busyAction = $state<'collect' | 'remove' | null>(null);
   const busy = $derived(busyAction !== null);
   let message = $state<string | null>(null);
@@ -166,25 +168,36 @@
     void load(undefined, list.entries.length);
   }
 
-  async function submit(e?: SubmitEvent, demo = false) {
+  function submit(e?: SubmitEvent, demo = false) {
     e?.preventDefault();
+    const address = demo ? location.origin + '/demo-feed.xml' : url;
+    return addAndRefresh((store) => addSource(store, address, nowIso(), demo ? undefined : name), () => { url = name = ''; });
+  }
+
+  function submitRecipe(e: SubmitEvent) {
+    e.preventDefault();
+    return addAndRefresh((store) => addRecipeSource(store, recipeText, nowIso()), () => { recipeText = ''; });
+  }
+
+  async function addAndRefresh(save: (store: Store) => Promise<SourceNode>, clear: () => void) {
     const s = app.session;
-    if (!s) return;
+    if (!s || busy) return;
     message = problem = null;
     busyAction = 'collect';
     try {
-      const address = demo ? `${location.origin}/demo-feed.xml` : url;
-      const source = await addSource(s.store, address, nowIso(), demo ? undefined : name);
+      const source = await save(s.store);
       const report = await refresh(s.store, transport, nowIso(), [source.id]);
       const r = report.sources.find((x) => x.source === source.id);
       if (r?.error) problem = t('feed.add.failed', { detail: r.error.detail });
       else if (!r?.duplicateOf) message = t('feed.add.ok', { count: r?.newItems ?? 0 });
-      url = name = '';
+      clear();
       app.bump();
       const sources = await load(s.store);
       if (r?.duplicateOf) message = sources?.some(({ source }) => source.id === r.source) ? t('feed.duplicate.kept') : t('feed.add.duplicate');
     } catch (err) {
-      problem = err instanceof InvalidUrlError ? t('feed.add.invalid') : t('error.unexpected', { detail: err instanceof Error ? err.message : String(err) });
+      if (err instanceof RecipeError) problem = err.message;
+      else if (err instanceof InvalidUrlError) problem = t('feed.add.invalid');
+      else problem = t('error.unexpected', { detail: err instanceof Error ? err.message : String(err) });
     } finally {
       busyAction = null;
     }
@@ -328,7 +341,25 @@
         <button type="button" disabled={busy} onclick={() => submit(undefined, true)}>{t('feed.add.demo')}</button>
       </div>
     </form>
+    <details>
+      <summary>{t('feed.recipe.paste')}</summary>
+      <form onsubmit={submitRecipe} class="stack">
+        <div class="field">
+          <label for="src-recipe">{t('feed.recipe.json')}</label>
+          <textarea id="src-recipe" bind:value={recipeText} rows="8" spellcheck={false} required></textarea>
+        </div>
+        <div class="row">
+          <button class="primary" type="submit" disabled={busy}>{t('feed.recipe.submit')}</button>
+        </div>
+      </form>
+    </details>
   </details>
+
+  <div role="status" aria-live="polite">
+    {#if busyAction === 'collect'}<p class="hint">{t('feed.add.busy')}</p>{/if}
+    {#if message}<p class="ok">{message}</p>{/if}
+    {#if problem}<p class="error" role="alert">{problem}</p>{/if}
+  </div>
 
   <section aria-labelledby="sources-title">
     <div class="row between">
@@ -391,9 +422,6 @@
     {/if}
 
     <div role="status" aria-live="polite">
-      {#if busyAction === 'collect'}<p class="hint">{t('feed.add.busy')}</p>{/if}
-      {#if message}<p class="ok">{message}</p>{/if}
-      {#if problem}<p class="error" role="alert">{problem}</p>{/if}
       {#if loadProblem}<p class="error" role="alert">{loadProblem}</p>{/if}
       {#if retained}<p class="ok">{retained}</p>{/if}
       {#if app.feedMode === 'list' && list}

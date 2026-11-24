@@ -1,3 +1,20 @@
+export class InvalidUrlError extends Error {}
+
+/** Acepta solo direcciones http y https. Devuelve la dirección normalizada. */
+export function normalizeFeedUrl(input: string): string {
+  const raw = input.trim();
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : 'https://' + raw;
+  let u: URL;
+  try {
+    u = new URL(withScheme);
+  } catch {
+    throw new InvalidUrlError('Esa dirección no parece válida.');
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new InvalidUrlError('Solo se aceptan direcciones que empiecen con http o https.');
+  if (!u.hostname.includes('.') && u.hostname !== 'localhost') throw new InvalidUrlError('Esa dirección no parece válida.');
+  return u.href;
+}
+
 export function allowFeedUrl(url: URL): boolean {
   // TODO(human): Resolver DNS y bloquear IP privadas mitiga SSRF, pero deja una carrera si la respuesta cambia;
   // aceptar nombres sin resolver es simple, pero permite DNS rebinding hacia la red local;
