@@ -52,6 +52,65 @@ describe('firstContentImage', () => {
   });
 
   it.each([
+    'libro-711x1024.jpg', 'foto-801x1200.png', 'portada-221x165.jpg', 'foto-300x200.jpg',
+    'google-pixel-9.jpg', 'pixel-art-gato.png', 'avatars-of-heroes.jpg',
+    'https://pixel.test/portada.jpg', 'https://x.test/pixel.assets/portada.jpg',
+    'https://i1.wp.com/blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgKDFo.jpg',
+  ])('acepta la portada %s', (url) => {
+    expect(feeds.firstContentImage('<img src="' + url + '">', base)).toEqual(media(new URL(url, base).href));
+  });
+
+  it.each([
+    'https://x.test/1x1.gif', 'https://x.test/img/spacer.gif', 'https://x.test/pixel.gif',
+    'https://x.test/a/blank.gif', 'https://secure.gravatar.com/avatar/abc',
+    'https://x.test/avatars/u1.png', 'https://stats.wordpress.com/b.gif?x=1',
+    'https://x.test/track/open?id=1', 'https://ad.doubleclick.net/x',
+    'https://x.test/pixel/a.jpg', 'https://x.test/stats.gif', 'https://x.test/b.gif',
+    'https://x.test/_/stat', 'https://pixel.wp.com/g.gif', 'https://stats.wordpress.com/g.gif',
+    'https://x.test/avatar42.png',
+  ])('rechaza el marcador %s', (url) => {
+    expect(feeds.firstContentImage('<img src="' + url + '">', base)).toBeUndefined();
+  });
+
+  it.each([
+    ['1px', false], ['1 px', false], ['0', false], ['16', false], ['17', true],
+    ['100%', true], ['auto', true], ['-5', true], ['1e3', true], ['', true],
+    ['16.5px', true], [' 16 PX ', false],
+  ])('trata width="%s" y height con el mismo valor (acepta: %s)', (dimension, accepted) => {
+    const expected = accepted ? media(base + 'portada.jpg') : undefined;
+    for (const attr of ['width', 'height']) {
+      expect(feeds.firstContentImage('<img src="portada.jpg" ' + attr + '="' + dimension + '">', base)).toEqual(expected);
+    }
+  });
+
+  it.each([
+    ['&#104;ttps://publico.test/x.jpg', 'https://publico.test/x.jpg'],
+    ['https&colon;//publico.test/x.jpg', base + 'https&colon;//publico.test/x.jpg'],
+    ['JaVaScRiPt:void(0)', undefined],
+    ['DATA:image/png;base64,AA', undefined],
+    ['https://user:pass@publico.test/x.jpg', undefined],
+    ['https://localhost./x.jpg', undefined],
+    ['https://2130706433/x.jpg', undefined],
+    ['https://0x7f000001/x.jpg', undefined],
+  ])('resuelve o descarta la dirección %s', (url, expected) => {
+    expect(feeds.firstContentImage('<img src="' + url + '">', base)).toEqual(expected ? media(expected) : undefined);
+  });
+
+  // Una ruta relativa o sin esquema hereda el HTTP de la base y las portadas exigen HTTPS.
+  it.each(['portada.jpg', '//publico.test/x.jpg'])('rechaza %s con una base HTTP', (url) => {
+    expect(feeds.firstContentImage('<img src="' + url + '">', 'http://ejemplo.test/entrada/')).toBeUndefined();
+  });
+
+  it.each([
+    ['<noscript><img src="/portada.jpg"></noscript>', true],
+    ['<!-- <img src="/portada.jpg"> -->', false],
+    ['<script>const ejemplo = \'<img src="/portada.jpg">\';</script>', false],
+    ['<picture><source srcset="/otra.webp 2x"><img src="/portada.jpg"></picture>', true],
+  ])('elige la portada en %s (acepta: %s)', (html, accepted) => {
+    expect(feeds.firstContentImage(html, base)).toEqual(accepted ? media('https://ejemplo.test/portada.jpg') : undefined);
+  });
+
+  it.each([
     ['etiquetas incompletas repetidas', () => '<img '.repeat(400_000)],
     ['comillas sin cerrar', () => '<img src="' + '<img '.repeat(399_998)],
     ['un src enorme', () => '<img src="data:image/png;base64,' + 'A'.repeat(1_999_966) + '">'],

@@ -19,6 +19,8 @@ export interface FeedCollectResult extends CollectResult {
   title?: string;
   discoveredUrl?: string;
   discoveredConnector?: string;
+  /** La consulta reducida de WordPress completó la recolección. */
+  wpContent?: false;
 }
 
 const MAX_PROBES = 8;
@@ -403,7 +405,7 @@ async function discoverPageFeed(source: SourceNode, ctx: CollectContext, html: s
     const endpoint = wpPostsUrl(api);
     return probe(new URL(endpoint), async () => {
       const parsed = await wpJson.collect({ ...source, url: endpoint, connector: wpJson.id }, probeContext);
-      if (parsed.items.length) return { ...parsed, discoveredUrl: endpoint, discoveredConnector: wpJson.id };
+      if (parsed.items.length) return { ...parsed, discoveredUrl: parsed.discoveredUrl ?? endpoint, discoveredConnector: wpJson.id };
     });
   }
 

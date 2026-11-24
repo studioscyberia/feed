@@ -12,7 +12,10 @@ export class TransportFailure extends Error {
   }
 }
 
-export class RequestBudgetFailure extends TransportFailure {}
+export class RequestBudgetFailure extends TransportFailure {
+  // Una recolección diferida puede mantener en disco los datos de la corrida anterior.
+  preserveSourceState = false;
+}
 
 export interface OutboundLog {
   (entry: { purpose: 'collect'; host: string; ok: boolean; bytesOut: number }): void;

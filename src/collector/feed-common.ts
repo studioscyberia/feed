@@ -53,7 +53,14 @@ export function imageRef(href: unknown, base?: string, mediaType = 'image/*'): E
 const HTML_RAW_TEXT = new Set(['script', 'style', 'title', 'textarea']);
 const DISCOVERY_ATTRIBUTES = new Set(['rel', 'type', 'href', 'title']);
 const IMAGE_ATTRIBUTES = new Set(['src', 'data-src', 'data-lazy-src', 'data-original', 'srcset', 'width', 'height', 'class', 'alt']);
-const IMAGE_URL_MARKER = /\/emoji\/|gravatar\.com|\/avatar|1x1|pixel|spacer|blank\.gif|\/ads\/|doubleclick/i;
+const IMAGE_URL_MARKER = new RegExp([
+  /\/emoji\/|\/ads\/|doubleclick/,
+  /(?:^|[/_.-])1x1(?=[._?#-]|$)/,
+  /(?:^|\/)(?:pixel|spacer|blank)(?:\/|(?:\.[^./?#]+)?(?=[?#]|$))/,
+  /(?:^|\/)avatars?\/|(?:^|\/)avatars?(?:\d+|-[a-z0-9_]+)(?:\.[^./?#]+)?(?=[?#]|$)/,
+  /(?:^|\/)(?:track\/open|stats\.gif|b\.gif|_\/stat)(?=[/?#]|$)/,
+  /^(?:https?:)?\/\/(?:[^/?#]+\.)?(?:gravatar\.com|pixel\.wp\.com|stats\.wordpress\.com)(?=[:/?#]|$)/,
+].map((pattern) => pattern.source).join('|'), 'i');
 
 export function* tagAttributes(html: string, wanted: 'base' | 'link' | 'img', headOnly = false): Generator<Map<string, string>> {
   const wantedAttrs = wanted === 'img' ? IMAGE_ATTRIBUTES : DISCOVERY_ATTRIBUTES;
@@ -115,6 +122,11 @@ function firstSrcsetUrl(value: string): string {
   return url.slice(0, end);
 }
 
+function imageDimension(value: string | undefined): number | undefined {
+  const numeric = /^(\d+(?:\.\d+)?)(?:\s*px)?$/i.exec(value?.trim() ?? '')?.[1];
+  return numeric === undefined ? undefined : Number(numeric);
+}
+
 export function firstContentImage(html: string, baseUrl: string): { url: string; mediaType: 'image/*'; alt: '' } | undefined {
   let count = 0;
   for (const attrs of tagAttributes(html, 'img')) {
@@ -122,11 +134,11 @@ export function firstContentImage(html: string, baseUrl: string): { url: string;
     const sources = !src || src.startsWith('#') || /^data:/i.test(src) || IMAGE_URL_MARKER.test(src)
       ? [attrs.get('data-src'), attrs.get('data-lazy-src'), attrs.get('data-original'), firstSrcsetUrl(attrs.get('srcset') ?? '')]
       : [src];
-    const width = attrs.get('width')?.trim();
-    const height = attrs.get('height')?.trim();
+    const width = imageDimension(attrs.get('width'));
+    const height = imageDimension(attrs.get('height'));
     const img = {
-      ...(width ? { width: Number(width) } : {}),
-      ...(height ? { height: Number(height) } : {}),
+      ...(width === undefined ? {} : { width }),
+      ...(height === undefined ? {} : { height }),
       className: attrs.get('class') ?? '',
       alt: attrs.get('alt') ?? '',
     };

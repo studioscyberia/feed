@@ -145,6 +145,7 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
           const url = result.discoveredUrl ?? source.url;
           const nextConnector = result.discoveredConnector ?? source.connector;
           const destinationChanged = url !== source.url || nextConnector !== source.connector;
+          const wpContentChanged = result.wpContent === false && source.params?.wpContent !== false;
           if (result.discoveredUrl) {
             const duplicate = (await readSources(store)).find((other) => other.id !== source.id && other.url === url);
             if (duplicate) {
@@ -168,18 +169,25 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
             delete next.lastError;
             writes.push({ op: 'put', path: statePath(source.id), data: encoder.encode(JSON.stringify(next, null, 2)) });
           }
-          if (destinationChanged || title) {
+          if (destinationChanged || title || wpContentChanged) {
             const updated = {
               ...source,
               url,
               connector: nextConnector,
               updated: opts.now,
-              ...(title ? { title, params: { ...source.params, autoTitle: false } } : {}),
+              ...(title ? { title } : {}),
+              ...(title || wpContentChanged ? {
+                params: {
+                  ...source.params,
+                  ...(title ? { autoTitle: false } : {}),
+                  ...(wpContentChanged ? { wpContent: false } : {}),
+                },
+              } : {}),
             };
             writes.push({ op: 'put', path: stored.path, data: codec.serialize({ ...stored, node: updated }) });
           }
-          if (destinationChanged && store.capabilities.atomicBatch) {
-            // La URL, el lector y sus validadores deben cambiar a la vez que el sedimento.
+          if ((destinationChanged || wpContentChanged) && store.capabilities.atomicBatch) {
+            // La consulta, el lector y sus validadores deben cambiar a la vez que el sedimento.
             const saved = await store.apply(writes);
             if (saved.failed) throw new Error(`${saved.failed.code}: ${saved.failed.message}`);
           } else {
@@ -191,7 +199,9 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
           if (seenItems.length) backfill.push({ entry, items: seenItems });
         } catch (e) {
           const err = describeError(e, opts.now);
-          await putFile(store, statePath(source.id), JSON.stringify({ ...prev, lastRun: opts.now, lastError: err }, null, 2));
+          if (!(e instanceof RequestBudgetFailure && e.preserveSourceState)) {
+            await putFile(store, statePath(source.id), JSON.stringify({ ...prev, lastRun: opts.now, lastError: err }, null, 2));
+          }
           report.sources.push({ source: source.id, transport: deps.transport.kind, newItems: 0, error: err });
         }
       }
