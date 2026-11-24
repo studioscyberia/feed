@@ -3,21 +3,26 @@
  * cuenta: se las pide al transporte. Convierte cada entrada en un ítem de sedimento, en texto llano.
  */
 import { XMLParser } from 'fast-xml-parser';
-import { base64url } from '@scure/base';
-import { sha256 } from '@noble/hashes/sha2.js';
 import type { CollectContext, CollectResult, Connector, SedimentItem, SourceNode, SourceState } from '../contracts';
 import { SCHEMA_VERSION } from '../contracts';
 import { t } from '../app/i18n';
+import { absolute, checkHttpStatus, FeedParseError, feedRequest, imageRef, itemKey, publicFeedUrl, type EntryImage } from './feed-common';
+import { probeCandidates } from './probe-candidates';
 import { clip, decodeEntities, htmlToText } from './text';
-import { allowFeedUrl } from './url-policy';
+import { RequestBudgetFailure } from './transport';
+import { wpJson, wpPostsUrl } from './wp-json';
+
+export { FeedParseError } from './feed-common';
 
 export interface FeedCollectResult extends CollectResult {
   /** Título del feed, para nombrar la fuente si la persona no le puso nombre. */
   title?: string;
   discoveredUrl?: string;
+  discoveredConnector?: string;
 }
 
-const FETCH_LIMITS = { maxBytes: 2_000_000, timeoutMs: 15_000 };
+const MAX_PROBES = 8;
+const MAX_ANNOUNCED_FEEDS = 2;
 const decoder = new TextDecoder('utf-8');
 const FEED_TYPES = new Set(['application/rss+xml', 'application/atom+xml', 'application/feed+json']);
 const HTML_RAW_TEXT = new Set(['script', 'style', 'title', 'textarea']);
@@ -47,10 +52,6 @@ function text(v: unknown): string {
   return '';
 }
 
-function itemKey(source: string, id: string): string {
-  return base64url.encode(sha256(new TextEncoder().encode(`${source}\n${id}`))).slice(0, 22);
-}
-
 function isoDate(v: unknown): string | undefined {
   const s = text(v);
   if (!s) return undefined;
@@ -58,31 +59,10 @@ function isoDate(v: unknown): string | undefined {
   return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
 }
 
-function absolute(href: string, base: string): string | undefined {
-  try {
-    const u = new URL(href, base);
-    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-type EntryImage = NonNullable<SedimentItem['media']>[number];
 const imageType = (value: unknown) => {
   const type = text(value).toLowerCase();
   return type.startsWith('image/') ? type : undefined;
 };
-
-function imageRef(href: unknown, base: string, mediaType = 'image/*'): EntryImage | undefined {
-  if (typeof href !== 'string' || !href.trim()) return undefined;
-  try {
-    const url = new URL(href, base);
-    if (url.protocol !== 'https:' || !allowFeedUrl(url)) return undefined;
-    return { url: url.href, mediaType, alt: '' };
-  } catch {
-    return undefined;
-  }
-}
 
 function xmlNodes(value: unknown): Node[] {
   return Array.isArray(value) ? value.filter((node): node is Node => node !== null && typeof node === 'object') : [];
@@ -143,8 +123,8 @@ function xmlMedia(entry: Node, base: string) {
 
 type DiscoveredFeed = { url: string; type: string; title?: string };
 
-function* tagAttributes(html: string, wanted: 'base' | 'link'): Generator<Map<string, string>> {
-  const tags = /<!--|<([a-z][a-z0-9:-]*)(?=[\t\n\f\r />])/gi;
+function* tagAttributes(html: string, wanted: 'base' | 'link', headOnly = false): Generator<Map<string, string>> {
+  const tags = /<!--|<([a-z][a-z0-9:-]*)(?=[\t\n\f\r />])|<(\/head)(?=[\t\n\f\r >])/gi;
   // La marca «y» exige continuar en el cursor. Un «<» fuera de comillas deja
   // atrás la etiqueta incompleta y permite buscar la siguiente sin retroceder.
   const tagParts = /[^<>"']+|"[^"]*(?:"|$)|'[^']*(?:'|$)|>/y;
@@ -152,6 +132,8 @@ function* tagAttributes(html: string, wanted: 'base' | 'link'): Generator<Map<st
   let tag: RegExpExecArray | null;
   while ((tag = tags.exec(html))) {
     const name = tag[1]?.toLowerCase();
+    if (headOnly && (tag[2] || name === 'body' || name === 'frameset')) return;
+    if (tag[2]) continue;
     if (!name) {
       const end = html.indexOf('-->', tags.lastIndex);
       tags.lastIndex = end === -1 ? html.length : end + 3;
@@ -229,10 +211,6 @@ function isHtml(raw: string): boolean {
   const htmlStart = /<!doctype\s+html(?=\s|>|$)|<(?:html|head|meta|body)(?=\s|[/>]|$)/iy;
   htmlStart.lastIndex = start;
   return htmlStart.test(raw);
-}
-
-function checkHttpStatus(status: number): void {
-  if (status >= 400) throw Object.assign(new Error(`La fuente respondió ${status}`), { code: 'http' as const });
 }
 
 function build(source: SourceNode, ctx: CollectContext, raw: {
@@ -336,8 +314,6 @@ function fromJsonFeed(source: SourceNode, ctx: CollectContext, feed: Node, base:
   return { items, state: ctx.state, title: text(feed.title) };
 }
 
-export class FeedParseError extends Error {}
-
 export function parseFeed(source: SourceNode, ctx: CollectContext, body: Uint8Array, baseUrl: string): FeedCollectResult {
   return parseFeedText(source, ctx, decoder.decode(body), baseUrl);
 }
@@ -370,35 +346,128 @@ function parseFeedText(source: SourceNode, ctx: CollectContext, decoded: string,
   throw new FeedParseError('No parece un RSS, Atom ni JSON Feed.');
 }
 
+function discoverWpApi(html: string, page: URL): URL | undefined {
+  for (const attrs of tagAttributes(html, 'link', true)) {
+    const rel = attrs.get('rel')?.toLowerCase().split(/[\t\n\f\r ]+/);
+    const href = attrs.get('href')?.trim();
+    if (!href || href.length > 4096 || !rel?.includes('https://api.w.org/')) continue;
+    const api = publicFeedUrl(href, page.href);
+    if (api?.origin === page.origin) return api;
+  }
+}
+
+function probeKey(url: URL): string {
+  // URL normaliza el esquema, el host y el puerto por defecto. La consulta distingue destinos.
+  return `${url.origin}${url.pathname.replace(/\/$/, '')}${url.search}`;
+}
+
+async function discoverPageFeed(source: SourceNode, ctx: CollectContext, html: string, pageUrl: string): Promise<FeedCollectResult> {
+  const page = publicFeedUrl(pageUrl);
+  if (!page) throw new FeedParseError(t('feed.error.no-discovery'));
+  const attempted = new Set([probeKey(page)]);
+  const original = publicFeedUrl(source.url);
+  if (original) attempted.add(probeKey(original));
+  const state = { ...ctx.state };
+  delete state.etag;
+  delete state.lastModified;
+  const probeContext: CollectContext = {
+    ...ctx, state,
+    transport: {
+      kind: ctx.transport.kind,
+      available: () => ctx.transport.available(),
+      async fetch(request) {
+        const response = await ctx.transport.fetch(request);
+        const destination = publicFeedUrl(response.finalUrl);
+        if (destination) attempted.add(probeKey(destination));
+        return response;
+      },
+    },
+  };
+  let attempts = 0;
+
+  async function probe(url: URL, read: () => Promise<FeedCollectResult | undefined>): Promise<FeedCollectResult | undefined> {
+    const key = probeKey(url);
+    if (attempted.has(key)) return;
+    if (attempts >= MAX_PROBES) throw new FeedParseError(t('feed.error.probe-budget'));
+    attempted.add(key);
+    attempts += 1;
+    try {
+      return await read();
+    } catch (error) {
+      if (error instanceof RequestBudgetFailure) throw error;
+      return undefined;
+    }
+  }
+
+  function probeFeed(url: URL): Promise<FeedCollectResult | undefined> {
+    return probe(url, async () => {
+      const res = await probeContext.transport.fetch(feedRequest(url.href));
+      if (res.notModified || res.status < 200 || res.status >= 300) return;
+      const base = publicFeedUrl(res.finalUrl || url.href);
+      if (!base) return;
+      const body = decoder.decode(res.body);
+      if (isHtml(body)) return;
+      const parsed = parseFeedText(source, probeContext, body, base.href);
+      if (!parsed.items.length) return;
+      if (res.headers.etag) state.etag = res.headers.etag;
+      if (res.headers['last-modified']) state.lastModified = res.headers['last-modified'];
+      return { ...parsed, discoveredUrl: url.href, discoveredConnector: 'feed-xml' };
+    });
+  }
+
+  function probeWp(api: URL): Promise<FeedCollectResult | undefined> {
+    const endpoint = wpPostsUrl(api);
+    return probe(new URL(endpoint), async () => {
+      const parsed = await wpJson.collect({ ...source, url: endpoint, connector: wpJson.id }, probeContext);
+      if (parsed.items.length) return { ...parsed, discoveredUrl: endpoint, discoveredConnector: wpJson.id };
+    });
+  }
+
+  let announced = discoverFeedLinks(html, page.href);
+  while (announced.length && attempts < MAX_ANNOUNCED_FEEDS) {
+    const candidate = pickDiscoveredFeed(announced);
+    if (!candidate) break;
+    announced = announced.filter(({ url }) => url !== candidate);
+    const url = publicFeedUrl(candidate);
+    if (!url) continue;
+    const result = await probeFeed(url);
+    if (result) return result;
+  }
+
+  const api = discoverWpApi(html, page);
+  if (api) {
+    const result = await probeWp(api);
+    if (result) return result;
+  }
+
+  for (const candidate of probeCandidates(page)) {
+    const url = publicFeedUrl(candidate);
+    if (url?.origin !== page.origin) continue;
+    const result = await probeFeed(url);
+    if (result) return result;
+  }
+
+  if (!api) {
+    const result = await probeWp(new URL('/wp-json/', page.origin));
+    if (result) return result;
+  }
+  throw new FeedParseError(t('feed.error.no-discovery'));
+}
+
 export const feedXml: Connector = {
   id: 'feed-xml',
   kinds: ['feed'],
   async collect(source: SourceNode, ctx: CollectContext): Promise<FeedCollectResult> {
     const state: SourceState = { ...ctx.state };
-    let res = await ctx.transport.fetch({
-      url: source.url,
-      ...FETCH_LIMITS,
-      ...(state.etag || state.lastModified ? { conditional: { ...(state.etag ? { etag: state.etag } : {}), ...(state.lastModified ? { lastModified: state.lastModified } : {}) } } : {}),
-    });
+    const res = await ctx.transport.fetch(feedRequest(source.url, state));
     if (res.notModified) return { items: [], state };
     checkHttpStatus(res.status);
-    let baseUrl = res.finalUrl || source.url;
-    let body = decoder.decode(res.body);
-    let discoveredUrl: string | undefined;
-    if (isHtml(body)) {
-      discoveredUrl = pickDiscoveredFeed(discoverFeedLinks(body, baseUrl));
-      if (!discoveredUrl) throw new FeedParseError(t('feed.error.no-discovery'));
-      res = await ctx.transport.fetch({ url: discoveredUrl, ...FETCH_LIMITS });
-      checkHttpStatus(res.status);
-      body = decoder.decode(res.body);
-      if (isHtml(body)) throw new FeedParseError(t('feed.error.no-discovery'));
-      baseUrl = res.finalUrl || discoveredUrl;
-      delete state.etag;
-      delete state.lastModified;
-    }
+    const baseUrl = res.finalUrl || source.url;
+    const body = decoder.decode(res.body);
+    if (isHtml(body)) return discoverPageFeed(source, ctx, body, baseUrl);
     const parsed = parseFeedText(source, ctx, body, baseUrl);
     if (res.headers.etag) state.etag = res.headers.etag;
     if (res.headers['last-modified']) state.lastModified = res.headers['last-modified'];
-    return { ...parsed, state, ...(discoveredUrl ? { discoveredUrl } : {}) };
+    return { ...parsed, state };
   },
 };

@@ -12,6 +12,8 @@ export class TransportFailure extends Error {
   }
 }
 
+export class RequestBudgetFailure extends TransportFailure {}
+
 export interface OutboundLog {
   (entry: { purpose: 'collect'; host: string; ok: boolean; bytesOut: number }): void;
 }

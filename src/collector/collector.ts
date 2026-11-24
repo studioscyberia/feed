@@ -13,10 +13,12 @@ import { uuidOf } from '../core/ids';
 import { listPaths, putFile, readText } from '../stores/memory';
 import { planBackfill } from './backfill';
 import { feedXml, type FeedCollectResult } from './feed-xml';
-import { TransportFailure } from './transport';
+import { RequestBudgetFailure, TransportFailure } from './transport';
+import { wpJson } from './wp-json';
 
 const SEEN_LIMIT = 2000;
 const MAX_TEXT_CHARS = 8000;
+const encoder = new TextEncoder();
 
 type FeedSourceReport = RunReport['sources'][number] & { duplicateOf?: NodeId };
 
@@ -103,7 +105,7 @@ export function newSource(id: NodeId, url: string, title: string | undefined, no
 }
 
 export function makeCollector(deps: { transport: Transport; connectors?: Connector[] }) {
-  const connectors = new Map((deps.connectors ?? [feedXml]).map((c) => [c.id, c]));
+  const connectors = new Map((deps.connectors ?? [feedXml, wpJson]).map((c) => [c.id, c]));
   return {
     async run(store: Store, opts: { now: IsoDateTime; budget: CollectorBudget; only?: NodeId[] }): Promise<FeedRunReport> {
       const report: FeedRunReport = { started: opts.now, finished: opts.now, sources: [], expired: 0 };
@@ -114,7 +116,7 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
         available: () => deps.transport.available(),
         async fetch(req) {
           if (requests >= opts.budget.maxRequests) {
-            throw new TransportFailure({ code: 'unavailable', url: req.url, message: t('feed.error.request-budget') });
+            throw new RequestBudgetFailure({ code: 'unavailable', url: req.url, message: t('feed.error.request-budget') });
           }
           requests += 1;
           return deps.transport.fetch(req);
@@ -141,6 +143,8 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
         try {
           const result = (await connector.collect(source, ctx)) as FeedCollectResult;
           const url = result.discoveredUrl ?? source.url;
+          const nextConnector = result.discoveredConnector ?? source.connector;
+          const destinationChanged = url !== source.url || nextConnector !== source.connector;
           if (result.discoveredUrl) {
             const duplicate = (await readSources(store)).find((other) => other.id !== source.id && other.url === url);
             if (duplicate) {
@@ -155,21 +159,31 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
           const title = source.params?.autoTitle ? result.title : undefined;
           const seen = new Set(prev.seen);
           const fresh = result.items.filter((i) => !seen.has(i.key));
-          const unchanged = url === source.url && fresh.length === 0 && result.state.etag === prev.etag && result.state.lastModified === prev.lastModified;
+          const unchanged = !destinationChanged && fresh.length === 0 && result.state.etag === prev.etag && result.state.lastModified === prev.lastModified;
+          const writes: Extract<WriteOp, { op: 'put' }>[] = [];
           if (!unchanged) {
-            await appendSediment(store, source.id, fresh, opts.now);
+            const sediment = await planSedimentAppend(store, source.id, fresh, opts.now);
+            if (sediment) writes.push(sediment);
             const next: SourceState = { ...result.state, lastRun: opts.now, lastOk: opts.now, seen: [...prev.seen, ...fresh.map((i) => i.key)].slice(-SEEN_LIMIT) };
             delete next.lastError;
-            await putFile(store, statePath(source.id), JSON.stringify(next, null, 2));
+            writes.push({ op: 'put', path: statePath(source.id), data: encoder.encode(JSON.stringify(next, null, 2)) });
           }
-          if (url !== source.url || title) {
+          if (destinationChanged || title) {
             const updated = {
               ...source,
               url,
+              connector: nextConnector,
               updated: opts.now,
               ...(title ? { title, params: { ...source.params, autoTitle: false } } : {}),
             };
-            await putFile(store, stored.path, codec.serialize({ ...stored, node: updated }));
+            writes.push({ op: 'put', path: stored.path, data: codec.serialize({ ...stored, node: updated }) });
+          }
+          if (destinationChanged && store.capabilities.atomicBatch) {
+            // La URL, el lector y sus validadores deben cambiar a la vez que el sedimento.
+            const saved = await store.apply(writes);
+            if (saved.failed) throw new Error(`${saved.failed.code}: ${saved.failed.message}`);
+          } else {
+            for (const { path, data } of writes) await putFile(store, path, data);
           }
           const entry = { source: source.id, transport: deps.transport.kind, newItems: fresh.length };
           report.sources.push(entry);
@@ -210,15 +224,15 @@ async function applyBackfill(store: Store, candidates: { entry: FeedSourceReport
   }
 }
 
-async function appendSediment(store: Store, source: NodeId, items: SedimentItem[], now: IsoDateTime): Promise<void> {
+async function planSedimentAppend(store: Store, source: NodeId, items: SedimentItem[], now: IsoDateTime): Promise<Extract<WriteOp, { op: 'put' }> | undefined> {
   if (items.length === 0) return;
   const day = now.slice(0, 10);
   const path = sedimentPath(source, day);
   const existing = (await store.read(path)) ?? new Uint8Array();
   const lines = items.map((i) => JSON.stringify(i)).join('\n');
   const separator = existing.length && existing.at(-1) !== 10 ? '\n' : '';
-  const added = new TextEncoder().encode(`${separator}${lines}\n`);
-  await putFile(store, path, concatBytes(existing, added));
+  const added = encoder.encode(`${separator}${lines}\n`);
+  return { op: 'put', path, data: concatBytes(existing, added) };
 }
 
 function describeError(e: unknown, at: IsoDateTime): NonNullable<SourceState['lastError']> {
