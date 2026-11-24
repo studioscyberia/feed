@@ -29,7 +29,7 @@ interface FeedRunReport extends RunReport {
 export const sedimentPath = (source: NodeId, day: string) => `sediment/${uuidOf(source)}/${day}.jsonl`;
 export const statePath = (source: NodeId) => `feed/state/${uuidOf(source)}.json`;
 
-async function readStoredSources(store: Store): Promise<(Stored & { node: SourceNode })[]> {
+export async function readStoredSources(store: Store): Promise<(Stored & { node: SourceNode })[]> {
   const out: (Stored & { node: SourceNode })[] = [];
   for (const path of await listPaths(store, 'feed/sources/')) {
     const bytes = await store.read(path);

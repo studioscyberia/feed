@@ -1,12 +1,13 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
   import { app, nowIso, transport, type FeedMode } from './state.svelte';
-  import { addSource, buildEdition, buildFeedList, InvalidUrlError, refresh, retainItem, sourceStates, type EditionView } from '../profile/operations';
+  import { addSource, buildEdition, buildFeedList, InvalidUrlError, refresh, removeSource, retainItem, sourceStates, type EditionView } from '../profile/operations';
   import { refKey } from '../feed/fold';
   import { createListLoadState, MAX_LIST_LIMIT, nextEntryFocus, truncateSourceTitle } from '../feed/list';
-  import type { Entry, NodeBase, NodeId, SedimentItem } from '../contracts';
+  import type { Entry, NodeBase, NodeId, SedimentItem, SourceNode } from '../contracts';
   import WhyLine from './WhyLine.svelte';
   import { t } from './i18n';
+  import { removalWarning } from './remove-source';
   import { formatDuration, timeAgo } from './time';
 
   const PAGE_SIZE = 30;
@@ -14,7 +15,8 @@
   type FeedList = Awaited<ReturnType<typeof buildFeedList>>;
   let url = $state('');
   let name = $state('');
-  let busy = $state(false);
+  let busyAction = $state<'collect' | 'remove' | null>(null);
+  const busy = $derived(busyAction !== null);
   let message = $state<string | null>(null);
   let problem = $state<string | null>(null);
   let seed = $state(newSeed());
@@ -24,6 +26,9 @@
   let listSection: HTMLElement | undefined = $state();
   let loadProblem = $state<string | null>(null);
   let states = $state.raw<Awaited<ReturnType<typeof sourceStates>>>([]);
+  let confirmingSourceId = $state<NodeId | undefined>();
+  let cancelRemovalButton = $state<HTMLButtonElement>();
+  let sourcesTitle = $state<HTMLHeadingElement>();
   let retained = $state<string | null>(null);
   let now = $state(new Date());
 
@@ -166,7 +171,7 @@
     const s = app.session;
     if (!s) return;
     message = problem = null;
-    busy = true;
+    busyAction = 'collect';
     try {
       const address = demo ? `${location.origin}/demo-feed.xml` : url;
       const source = await addSource(s.store, address, nowIso(), demo ? undefined : name);
@@ -181,7 +186,7 @@
     } catch (err) {
       problem = err instanceof InvalidUrlError ? t('feed.add.invalid') : t('error.unexpected', { detail: err instanceof Error ? err.message : String(err) });
     } finally {
-      busy = false;
+      busyAction = null;
     }
   }
 
@@ -189,7 +194,7 @@
     const s = app.session;
     if (!s) return;
     message = problem = null;
-    busy = true;
+    busyAction = 'collect';
     try {
       const report = await refresh(s.store, transport, nowIso());
       message = t('feed.refresh.done', { count: report.sources.reduce((n, x) => n + x.newItems, 0) });
@@ -199,7 +204,49 @@
       if (duplicates.some((r) => sources?.some(({ source }) => source.id === r.source))) message += ` ${t('feed.duplicate.kept')}`;
       if (duplicates.some((r) => !sources?.some(({ source }) => source.id === r.source))) message += ` ${t('feed.add.duplicate')}`;
     } finally {
-      busy = false;
+      busyAction = null;
+    }
+  }
+
+  async function askToRemove(id: NodeId) {
+    confirmingSourceId = id;
+    await tick();
+    cancelRemovalButton?.focus();
+  }
+
+  async function cancelRemoval(button: HTMLButtonElement) {
+    const row = button.closest('li');
+    confirmingSourceId = undefined;
+    await tick();
+    row?.querySelector('button')?.focus();
+  }
+
+  async function confirmRemoval(source: SourceNode) {
+    const s = app.session;
+    if (!s || busy) return;
+    message = problem = null;
+    busyAction = 'remove';
+    try {
+      await removeSource(s.store, source.id);
+      confirmingSourceId = undefined;
+      if (sourceId === source.id) {
+        sourceId = undefined;
+        loading.reset();
+      }
+      states = states.filter((entry) => entry.source.id !== source.id);
+      app.bump();
+      await load(s.store);
+      message = t('feed.sources.remove.done', { source: source.title });
+      await tick();
+      sourcesTitle?.focus();
+    } catch (err) {
+      problem = t('error.unexpected', { detail: err instanceof Error ? err.message : String(err) });
+    } finally {
+      busyAction = null;
+      if (confirmingSourceId === source.id) {
+        await tick();
+        cancelRemovalButton?.focus();
+      }
     }
   }
 
@@ -285,19 +332,33 @@
 
   <section aria-labelledby="sources-title">
     <div class="row between">
-      <h2 id="sources-title">{t('feed.sources.title')}</h2>
-      {#if states.length}<button disabled={busy} onclick={refreshAll}>{busy ? t('feed.refresh.busy') : t('feed.refresh')}</button>{/if}
+      <h2 id="sources-title" tabindex="-1" bind:this={sourcesTitle}>{t('feed.sources.title')}</h2>
+      {#if states.length}<button disabled={busy} onclick={refreshAll}>{busyAction === 'collect' ? t('feed.refresh.busy') : t('feed.refresh')}</button>{/if}
     </div>
     {#if states.length === 0}
       <p class="hint">{t('feed.sources.empty')}</p>
     {:else}
       <ul class="plain">
         {#each states as s (s.source.id)}
-          <li>
-            <strong>{s.source.title}</strong>
-            <span class="hint">
-              {s.lastError ? t('feed.sources.error', { detail: s.lastError }) : s.lastOk ? t('feed.sources.ok', { when: when(s.lastOk) }) : t('feed.sources.never')}
-            </span>
+          <li class="source-row">
+            <div class="row between">
+              <div>
+                <strong id={`source-title-${s.source.id}`}>{s.source.title}</strong>
+                <span class="hint">
+                  {s.lastError ? t('feed.sources.error', { detail: s.lastError }) : s.lastOk ? t('feed.sources.ok', { when: when(s.lastOk) }) : t('feed.sources.never')}
+                </span>
+              </div>
+              {#if confirmingSourceId !== s.source.id}
+                <button type="button" disabled={busy} aria-describedby={`source-title-${s.source.id}`} onclick={() => askToRemove(s.source.id)}>{t('feed.sources.remove')}</button>
+              {/if}
+            </div>
+            {#if confirmingSourceId === s.source.id}
+              <p id="remove-source-warning" class="hint">{removalWarning(s.source.title, t)}</p>
+              <div class="row">
+                <button type="button" disabled={busy} onclick={() => confirmRemoval(s.source)}>{t('feed.sources.remove.confirm')}</button>
+                <button type="button" disabled={busy} aria-describedby="remove-source-warning" bind:this={cancelRemovalButton} onclick={(event) => cancelRemoval(event.currentTarget)}>{t('feed.sources.remove.cancel')}</button>
+              </div>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -330,7 +391,7 @@
     {/if}
 
     <div role="status" aria-live="polite">
-      {#if busy}<p class="hint">{t('feed.add.busy')}</p>{/if}
+      {#if busyAction === 'collect'}<p class="hint">{t('feed.add.busy')}</p>{/if}
       {#if message}<p class="ok">{message}</p>{/if}
       {#if problem}<p class="error" role="alert">{problem}</p>{/if}
       {#if loadProblem}<p class="error" role="alert">{loadProblem}</p>{/if}
@@ -389,6 +450,7 @@
 <style>
   .feed-controls button { max-width: 100%; overflow-wrap: anywhere; }
   .feed-controls button[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
+  .source-row { margin-block: 0.5rem; }
   .show-more { margin-top: 0.8rem; }
   .editions { display: grid; gap: 1rem; margin-top: 0.8rem; }
   .entry { padding: 1rem; border: 2px solid var(--muted); border-radius: 0.6rem; }
