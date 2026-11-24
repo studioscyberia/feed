@@ -1,5 +1,5 @@
-import { openFeedProfile, openFromBundle, type ProfileSession } from '../profile/session';
-import { packBundle } from '../stores/bundle';
+import { OpenError, ProfileSyntaxError, openFeedProfile, openFromBundle, type ProfileSession } from '../profile/session';
+import { BundleError, packBundle } from '../stores/bundle';
 
 export interface ProfileFiles {
   read(): Promise<Uint8Array | null>;
@@ -28,13 +28,41 @@ async function onCorruptProfile(files: ProfileFiles, notify: Notify, clock: () =
   return openFeedProfile(clock);
 }
 
+export class ProfileBlockedError extends Error {
+  constructor(
+    readonly reason: 'newer' | 'too-large' | 'unreadable',
+    readonly detail: string,
+  ) {
+    super(detail);
+    this.name = 'ProfileBlockedError';
+  }
+}
+
+export function isProvenCorruption(error: unknown): boolean {
+  if (error instanceof BundleError) return error.code === 'corrupt' || error.code === 'bad-path';
+  if (error instanceof OpenError) return error.code === 'no-profile' || error.code === 'not-a-bundle';
+  return error instanceof ProfileSyntaxError;
+}
+
 async function loadProfile(files: ProfileFiles, notify: Notify, clock: () => string): Promise<ProfileSession> {
-  const bytes = await files.read();
+  let bytes: Uint8Array | null;
+  try {
+    bytes = await files.read();
+  } catch (error) {
+    throw new ProfileBlockedError('unreadable', errorDetail(error));
+  }
   if (bytes === null) return openFeedProfile(clock);
   try {
     return await openFromBundle(bytes, 'own', clock);
   } catch (error) {
-    return onCorruptProfile(files, notify, clock, error);
+    if (isProvenCorruption(error)) return onCorruptProfile(files, notify, clock, error);
+    if ((error instanceof BundleError || error instanceof OpenError) && error.code === 'unknown-schema') {
+      throw new ProfileBlockedError('newer', errorDetail(error));
+    }
+    if (error instanceof BundleError && (error.code === 'too-large' || error.code === 'too-many-files')) {
+      throw new ProfileBlockedError('too-large', errorDetail(error));
+    }
+    throw new ProfileBlockedError('unreadable', errorDetail(error));
   }
 }
 

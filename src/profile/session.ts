@@ -165,12 +165,21 @@ export class OpenError extends Error {
   }
 }
 
+/** Identifica el JSON roto de profile.json durante la apertura. */
+export class ProfileSyntaxError extends SyntaxError {}
+
 export async function openFromBundle(bytes: Uint8Array, device: DeviceTrust = 'own', clock: () => string = () => new Date().toISOString()): Promise<ProfileSession> {
   const store = new MemoryStore(clock);
   await unpackBundle(bytes, store);
   const raw = await readText(store, LAYOUT.manifest);
   if (!raw) throw new OpenError('no-profile', 'La maleta no trae profile.json: no parece un perfil.');
-  const manifest = JSON.parse(raw) as ProfileManifest;
+  let manifest: ProfileManifest;
+  try {
+    manifest = JSON.parse(raw) as ProfileManifest;
+  } catch (error) {
+    if (error instanceof SyntaxError) throw new ProfileSyntaxError(error.message, { cause: error });
+    throw error;
+  }
   if (typeof manifest.schema !== 'number' || manifest.schema > SCHEMA_VERSION) {
     throw new OpenError('unknown-schema', 'Este perfil viene de una versión más nueva de la app. No se abre para no dañarlo.');
   }

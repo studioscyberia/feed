@@ -18,6 +18,7 @@ describe('catálogo de textos', () => {
   });
 
   it('las claves construidas dinámicamente tienen todas sus variantes', () => {
+    for (const reason of ['newer', 'too-large', 'unreadable']) expect(hasKey(`app.autosave.blocked.${reason}`)).toBe(true);
     for (const code of ['corrupt', 'bad-path', 'too-large', 'too-many-files', 'unknown-schema']) expect(hasKey(`door.error.bundle.${code}`)).toBe(true);
     for (const code of ['no-profile', 'unknown-schema']) expect(hasKey(`door.error.open.${code}`)).toBe(true);
     for (const code of ['unsigned', 'private-reference', 'third-party-media', 'no-license', 'no-contact']) expect(hasKey(`publish.issue.${code}`)).toBe(true);
@@ -26,6 +27,7 @@ describe('catálogo de textos', () => {
 
   it('sustituye argumentos', () => {
     expect(t('backup.saved', { filename: 'a.mundo' })).toContain('a.mundo');
+    expect(t('app.autosave.blocked.unreadable', { detail: 'Acceso denegado' })).toContain('Acceso denegado');
   });
 
   it('expresa cuántas entradas se muestran y cuántas hay en total', () => {

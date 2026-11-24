@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LAYOUT, SCHEMA_VERSION } from '../contracts';
 import { addSource, sourceStates } from '../profile/operations';
-import { putFile, listPaths } from '../stores/memory';
-import { openAutosavedFeed, type ProfileFiles } from './autosave';
+import { OpenError, ProfileSyntaxError, openFeedProfile } from '../profile/session';
+import * as bundle from '../stores/bundle';
+import { MemoryStore, putFile, listPaths } from '../stores/memory';
+import { ProfileBlockedError, isProvenCorruption, openAutosavedFeed, type ProfileFiles } from './autosave';
 
 const now = '2026-11-23T12:00:00.000Z';
 const clock = () => now;
@@ -12,18 +14,40 @@ function disco(initial: Uint8Array | null = null) {
   let bytes = initial;
   const copies = new Map<string, Uint8Array>();
   const files = {
-    read: async () => bytes,
+    read: vi.fn(async () => bytes),
     write: vi.fn(async (next: Uint8Array) => { bytes = next; }),
-    rename: async (name: string) => {
+    rename: vi.fn(async (name: string) => {
       if (!bytes || copies.has(name)) throw new Error('No se pudo mover el archivo');
       copies.set(name, bytes);
       bytes = null;
-    },
+    }),
   } satisfies ProfileFiles;
   return { files, copies, bytes: () => bytes };
 }
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+describe('isProvenCorruption', () => {
+  it.each([
+    ['BundleError corrupt', () => new bundle.BundleError('corrupt', 'ZIP roto'), true],
+    ['BundleError bad-path', () => new bundle.BundleError('bad-path', 'Ruta inválida'), true],
+    ['BundleError unknown-schema', () => new bundle.BundleError('unknown-schema', 'Esquema nuevo'), false],
+    ['BundleError too-large', () => new bundle.BundleError('too-large', 'Demasiados bytes'), false],
+    ['BundleError too-many-files', () => new bundle.BundleError('too-many-files', 'Demasiados archivos'), false],
+    ['OpenError no-profile', () => new OpenError('no-profile', 'Falta el perfil'), true],
+    ['OpenError not-a-bundle', () => new OpenError('not-a-bundle', 'No es una maleta'), true],
+    ['OpenError unknown-schema', () => new OpenError('unknown-schema', 'Esquema nuevo'), false],
+    ['SyntaxError de profile.json', () => new ProfileSyntaxError('JSON roto'), true],
+    ['SyntaxError de origen desconocido', () => new SyntaxError('JSON roto'), false],
+    ['error inesperado', () => new Error('Fallo inesperado'), false],
+    ['objeto con code corrupt', () => ({ code: 'corrupt' }), false],
+  ] as const)('clasifica %s', (_name, error, expected) => {
+    expect(isProvenCorruption(error())).toBe(expected);
+  });
+});
 
 describe('perfil local del feed', () => {
   it('crea una receta y guarda un perfil de feed sin llave ni mundo', async () => {
@@ -50,16 +74,73 @@ describe('perfil local del feed', () => {
     expect((await sourceStates(reopened.session.store)).map(({ source }) => source.url)).toEqual([url]);
   });
 
-  it.each(['ZIP dañado', 'esquema más nuevo'])('conserva una copia y avisa ante %s', async (cause) => {
-    let bytes = new Uint8Array([1, 2, 3]);
-    if (cause === 'esquema más nuevo') {
-      const original = await openAutosavedFeed(disco().files, () => {}, clock);
-      await original.flush();
-      const { store, manifest } = original.session;
-      await putFile(store, LAYOUT.manifest, JSON.stringify({ ...manifest, schema: SCHEMA_VERSION + 1 }));
-      bytes = new Uint8Array(await (await original.session.toBundle()).blob.arrayBuffer());
-      await original.flush();
-    }
+  it('detiene un perfil de esquema más nuevo sin renombrarlo ni guardarlo', async () => {
+    vi.useFakeTimers();
+    const { store, manifest } = await openFeedProfile(clock);
+    await putFile(store, LAYOUT.manifest, JSON.stringify({ ...manifest, schema: SCHEMA_VERSION + 1 }));
+    const { blob } = await bundle.packBundle(store, now);
+    const disk = disco(new Uint8Array(await blob.arrayBuffer()));
+    const failure = await openAutosavedFeed(disk.files, () => {}, clock).catch((error: unknown) => error);
+    await vi.runAllTimersAsync();
+    expect(disk.files.rename).not.toHaveBeenCalled();
+    expect(disk.files.write).not.toHaveBeenCalled();
+    expect(failure).toMatchObject({ reason: 'newer' });
+    expect(failure).toBeInstanceOf(ProfileBlockedError);
+  });
+
+  it('detiene el arranque si la lectura falla, sin renombrar ni guardar', async () => {
+    vi.useFakeTimers();
+    const { files } = disco();
+    files.read.mockRejectedValueOnce(new Error('Acceso denegado'));
+    const failure = await openAutosavedFeed(files, () => {}, clock).catch((error: unknown) => error);
+    await vi.runAllTimersAsync();
+    expect(files.rename).not.toHaveBeenCalled();
+    expect(files.write).not.toHaveBeenCalled();
+    expect(failure).toMatchObject({ reason: 'unreadable', detail: 'Acceso denegado' });
+    expect(failure).toBeInstanceOf(ProfileBlockedError);
+  });
+
+  it.each([
+    ['esquema nuevo de la maleta', new bundle.BundleError('unknown-schema', 'Esquema nuevo'), 'newer'],
+    ['límite de tamaño', new bundle.BundleError('too-large', 'Demasiados bytes'), 'too-large'],
+    ['límite de archivos', new bundle.BundleError('too-many-files', 'Demasiados archivos'), 'too-large'],
+    ['fallo inesperado', new Error('Fallo inesperado'), 'unreadable'],
+  ] as const)('detiene el arranque ante %s sin renombrar ni guardar', async (_name, error, reason) => {
+    vi.useFakeTimers();
+    vi.spyOn(bundle, 'unpackBundle').mockRejectedValueOnce(error);
+    const { files } = disco(new Uint8Array([1, 2, 3]));
+    const failure = await openAutosavedFeed(files, () => {}, clock).catch((error: unknown) => error);
+    await vi.runAllTimersAsync();
+    expect(files.rename).not.toHaveBeenCalled();
+    expect(files.write).not.toHaveBeenCalled();
+    expect(failure).toMatchObject({ reason, detail: error.message });
+    expect(failure).toBeInstanceOf(ProfileBlockedError);
+  });
+
+  it('detiene el arranque si el JSON del llavero es ilegible', async () => {
+    vi.useFakeTimers();
+    const { store } = await openFeedProfile(clock);
+    await putFile(store, LAYOUT.keyring, '{');
+    const { blob } = await bundle.packBundle(store, now);
+    const { files } = disco(new Uint8Array(await blob.arrayBuffer()));
+    const failure = await openAutosavedFeed(files, () => {}, clock).catch((error: unknown) => error);
+    await vi.runAllTimersAsync();
+    expect(files.rename).not.toHaveBeenCalled();
+    expect(files.write).not.toHaveBeenCalled();
+    expect(failure).toMatchObject({ reason: 'unreadable' });
+    expect(failure).toBeInstanceOf(ProfileBlockedError);
+  });
+
+  it.each([
+    ['ZIP dañado', async () => new Uint8Array([1, 2, 3])],
+    ['profile.json roto', async () => {
+      const store = new MemoryStore(clock);
+      await putFile(store, LAYOUT.manifest, '{');
+      const { blob } = await bundle.packBundle(store, now);
+      return new Uint8Array(await blob.arrayBuffer());
+    }],
+  ] as const)('conserva una copia y avisa ante %s', async (_name, makeBytes) => {
+    const bytes = await makeBytes();
     const disk = disco(bytes);
     const notice = vi.fn();
     const { session, flush } = await openAutosavedFeed(disk.files, notice, clock);
@@ -67,7 +148,7 @@ describe('perfil local del feed', () => {
     expect(disk.copies.get(name)).toEqual(bytes);
     expect(notice).toHaveBeenCalledWith({ kind: 'corrupt', filename: name, detail: expect.any(String) });
     expect(await sourceStates(session.store)).toEqual([]);
-    await flush();
+    expect(await flush()).toBe(true);
     expect(disk.copies.get(name)).toEqual(bytes);
   });
 
@@ -105,7 +186,7 @@ describe('perfil local del feed', () => {
     const bytes = new Uint8Array([1, 2, 3]);
     const disk = disco(bytes);
     const { files } = disk;
-    files.rename = async () => { throw new Error('Acceso denegado'); };
+    files.rename.mockRejectedValueOnce(new Error('Acceso denegado'));
     await expect(openAutosavedFeed(files, () => {}, clock)).rejects.toThrow('Acceso denegado');
     expect(disk.bytes()).toEqual(bytes);
     expect(files.write).not.toHaveBeenCalled();

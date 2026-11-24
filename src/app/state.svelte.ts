@@ -7,7 +7,7 @@ import { LocalCollectorTransport } from '../collector/transport';
 import { TauriTransport } from '../collector/tauri-transport';
 import { openFeedProfile, type ProfileSession } from '../profile/session';
 import { deriveTokens, DEFAULT_COLOR } from '../world/tokens';
-import { errorDetail, openAutosavedFeed, type AutosaveNotice } from './autosave';
+import { ProfileBlockedError, errorDetail, openAutosavedFeed, type AutosaveNotice } from './autosave';
 import { t } from './i18n';
 
 export type View = 'feed' | 'territory' | 'publish';
@@ -32,6 +32,7 @@ class AppState {
   profileNotice = $state<string | null>(null);
   autosaveError = $state<string | null>(null);
   startupError = $state<string | null>(null);
+  blocked = $state<string | null>(null);
 
   backup = $derived.by<BackupStatus | null>(() => {
     void this.tick;
@@ -53,7 +54,7 @@ class AppState {
   }
 
   async start(): Promise<void> {
-    if (this.session) return;
+    if (this.session || this.blocked) return;
     if (inTauri) {
       try {
         const { tauriProfileFiles, saveOnTauriClose, setFeedWindowTitle } = await import('./tauri-autosave');
@@ -71,6 +72,10 @@ class AppState {
         this.session = autosave.session;
         return;
       } catch (error) {
+        if (error instanceof ProfileBlockedError) {
+          this.blocked = t(`app.autosave.blocked.${error.reason}`, { detail: error.detail });
+          return;
+        }
         this.startupError = t('app.autosave.unavailable', { detail: errorDetail(error) });
       }
     }

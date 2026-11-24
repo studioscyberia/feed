@@ -25,23 +25,32 @@
 </svelte:head>
 
 <div class="shell" {style}>
-  <a class="skip" href="#main">{t('app.skip')}</a>
+  {#if app.blocked}
+    <main id="main" tabindex="-1">
+      <div role="alert">
+        <h1>{t('app.name')}</h1>
+        <p class="error">{app.blocked}</p>
+      </div>
+    </main>
+  {:else}
+    <a class="skip" href="#main">{t('app.skip')}</a>
 
-  <header class="top">
-    <strong class="brand">{t('app.name')}</strong>
-    {#if app.session}
-      <p class="hint" role="status">
-        {app.persistent ? t('app.autosave.local') : t('app.autosave.volatile')}
-      </p>
-    {/if}
-  </header>
+    <header class="top">
+      <strong class="brand">{t('app.name')}</strong>
+      {#if app.session}
+        <p class="hint" role="status">
+          {app.persistent ? t('app.autosave.local') : t('app.autosave.volatile')}
+        </p>
+      {/if}
+    </header>
 
-  <main id="main" tabindex="-1">
-    {#if app.startupError}<p class="error" role="alert">{app.startupError}</p>{/if}
-    {#if app.profileNotice}<p class="error" role="alert">{app.profileNotice}</p>{/if}
-    {#if app.autosaveError}<p class="error" role="alert">{app.autosaveError}</p>{/if}
-    {#if app.session}<Feed />{/if}
-  </main>
+    <main id="main" tabindex="-1">
+      {#if app.startupError}<p class="error" role="alert">{app.startupError}</p>{/if}
+      {#if app.profileNotice}<p class="error" role="alert">{app.profileNotice}</p>{/if}
+      {#if app.autosaveError}<p class="error" role="alert">{app.autosaveError}</p>{/if}
+      {#if app.session}<Feed />{/if}
+    </main>
+  {/if}
 </div>
 
 <style>
