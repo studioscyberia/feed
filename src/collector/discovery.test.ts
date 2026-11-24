@@ -32,7 +32,39 @@ function setup(responses: Record<string, Canned>, url = PAGE) {
   return { source, transport, state, collect: () => feeds.feedXml.collect(source, ctx) };
 }
 
+describe('identificación de feeds de comentarios', () => {
+  it.each([
+    ['Comments on My Blog', true],
+    ['Comments for My Blog', true],
+    ['Comment on My Blog', true],
+    ['My Blog » Comments Feed', true],
+    ['Comentarios en Mi Blog', true],
+    ['Comentarios sobre Mi Blog', true],
+    ['Comentarios de Mi Blog', true],
+    ['Mi Blog » Feed de comentarios', true],
+    ['Comment is free', false],
+    ['Commentary', false],
+    ['Sin comentarios: el blog', false],
+  ] as const)('clasifica el título %j', (title, expected) => {
+    expect(feeds.isCommentsFeed({ url: FEED, title })).toBe(expected);
+  });
+
+  it('reconoce un feed de comentarios por su ruta', () => {
+    expect(feeds.isCommentsFeed({ url: `${PAGE}/comments/feed/`, title: 'El blog' })).toBe(true);
+  });
+});
+
 describe('autodescubrimiento de feeds', () => {
+  it('descubre un feed de opinión llamado Comment is free', async () => {
+    const opinion = 'https://ejemplo.test/opinion.xml';
+    const { collect } = setup({
+      [PAGE]: { body: page(rssLink(opinion, 'Comment is free')) },
+      [opinion]: { body: RSS },
+    });
+
+    await expect(collect()).resolves.toMatchObject({ discoveredUrl: opinion });
+  });
+
   it('sin un éxito anterior resuelve un RSS relativo y lo pide sin los validadores de la página', async () => {
     const { collect, state, transport } = setup({
       [PAGE]: { body: page(rssLink('/feed.xml') + rssLink('/otro.xml')), headers: { etag: 'página' } },
@@ -191,9 +223,9 @@ describe('autodescubrimiento de feeds', () => {
   });
 
   it.each([
-    ['/mi-post/feed/', 'Feed de los comentarios'],
-    ['/otro.xml', 'Comments Feed'],
-    ['/outro.xml', 'Comentários'],
+    ['/mi-post/feed/', 'Mi blog » Feed de comentarios'],
+    ['/otro.xml', 'My Blog » Comments Feed'],
+    ['/outro.xml', 'Comentarios sobre el artículo'],
     ['/comments/feed', ''],
     ['/comment/rss', ''],
     ['/comments/atom/', ''],

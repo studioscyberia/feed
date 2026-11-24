@@ -29,6 +29,15 @@ describe('agregar una fuente por receta', () => {
     expect(saved.title).toBe('Lecturas de ejemplo');
   });
 
+  it('reutiliza la fuente aunque cambien el esquema, el puerto por defecto, la barra y el fragmento', async () => {
+    const store = new MemoryStore();
+    const saved = await addRecipeSource(store, JSON.stringify({ ...recipe, pagina: 'http://ejemplo.test:80/lecturas#uno' }), NOW);
+    const repeat = await addRecipeSource(store, JSON.stringify({ ...recipe, pagina: 'https://ejemplo.test:443/lecturas/#dos' }), NOW);
+
+    expect(repeat).toEqual(saved);
+    expect(await readSources(store)).toEqual([saved]);
+  });
+
   it('una receta inválida no crea nada', async () => {
     const store = new MemoryStore();
     await expect(addRecipeSource(store, JSON.stringify({ ...recipe, receta: 2 }), NOW)).rejects.toThrow(/receta.*1/);

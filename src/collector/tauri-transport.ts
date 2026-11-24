@@ -111,6 +111,10 @@ export class TauriTransport implements Transport {
       const lastModified = response.headers.get('last-modified');
       if (etag) responseHeaders.etag = etag;
       if (lastModified) responseHeaders['last-modified'] = lastModified;
+      if (req.redirect === 'manual') {
+        const location = response.headers.get('location');
+        if (location) responseHeaders.location = location;
+      }
 
       record(response.status < 400);
       return { status: response.status, headers: responseHeaders, body, finalUrl, notModified: response.status === 304 };

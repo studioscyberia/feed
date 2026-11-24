@@ -1,3 +1,5 @@
+import { isBlockedIp } from './private-ranges.mjs';
+
 export class InvalidUrlError extends Error {}
 
 /** Acepta solo direcciones http y https. Devuelve la dirección normalizada. */
@@ -27,15 +29,23 @@ function isLocalHostname(host: string): boolean {
   return host === 'localhost' || host.endsWith('.localhost') || host === 'local' || host.endsWith('.local') || host.endsWith('.lan') || host.endsWith('.home.arpa') || host.endsWith('.internal');
 }
 
-function isBlockedIp(host: string): boolean {
-  if (host.includes(':')) {
-    const firstGroup = Number.parseInt(host.split(':')[0] || '0', 16);
-    const globalUnicast = firstGroup >= 0x2000 && firstGroup <= 0x3fff;
-    return !globalUnicast || host.startsWith('2002:') || host.startsWith('2001:db8:');
+export function sameFeedAddress(a: string, b: string): boolean {
+  let left: URL;
+  let right: URL;
+  try {
+    left = new URL(a);
+    right = new URL(b);
+  } catch {
+    return false;
   }
 
-  const parts = host.split('.');
-  if (parts.length !== 4 || parts.some((part) => !/^\d+$/.test(part))) return false;
-  const [a = 0, b = 0, c = 0] = parts.map(Number);
-  return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && (b === 0 || b === 168)) || (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19)) || a >= 224;
+  if (![left, right].every(({ protocol }) => protocol === 'http:' || protocol === 'https:')) return false;
+
+  // TODO(human): Decide si www.x.org y x.org deben contar como la misma fuente.
+  // Casi siempre son el mismo sitio, pero no está garantizado.
+  // Unificarlos podría fusionar dos fuentes distintas.
+  return left.host === right.host
+    && left.username === right.username && left.password === right.password
+    && left.pathname.replace(/\/$/, '') === right.pathname.replace(/\/$/, '')
+    && left.search === right.search;
 }

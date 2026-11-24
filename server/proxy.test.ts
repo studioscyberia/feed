@@ -5,6 +5,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createServer, request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { allowFeedUrl } from '../src/collector/url-policy';
 import { fetchHandler } from './proxy.mjs';
 
 let proxy: Server;
@@ -94,6 +95,28 @@ describe('recolector local', () => {
   it('un servidor que no responde se informa sin colgarse', async () => {
     const r = await call(q(`${upstream}/sin-conexión`));
     expect(r.status).toBe(502);
+  });
+
+  it.each([
+    ['0.1.2.3', false], ['10.1.2.3', false], ['100.64.0.1', false], ['100.127.255.255', false],
+    ['100.128.0.1', true], ['127.0.0.1', false], ['169.254.1.1', false],
+    ['172.16.0.1', false], ['172.31.255.255', false], ['172.32.0.1', true],
+    ['192.0.0.1', false], ['192.0.1.1', true], ['192.0.2.1', false], ['192.0.78.9', true],
+    ['192.168.1.1', false], ['198.18.0.1', false], ['198.19.255.255', false],
+    ['198.20.0.1', true], ['198.51.100.1', false], ['203.0.113.1', false],
+    ['223.255.255.255', true], ['224.0.0.1', false], ['240.0.0.1', false],
+    ['[::]', false], ['[::1]', false], ['[::ffff:192.168.1.1]', false],
+    ['[2001:db8::1]', false], ['[2002::1]', false], ['[2606:4700::1111]', true],
+    ['[fc00::1]', false], ['[fe80::1]', false], ['[ff00::1]', false],
+  ] as const)('coincide con la política de la app para %s', async (host, allowed) => {
+    const url = new URL(`https://${host}/feed`);
+    doFetch.mockResolvedValueOnce(new Response('<rss/>'));
+
+    const response = await call(q(url.href));
+
+    expect({ app: allowFeedUrl(url), proxy: response.status, upstream: doFetch.mock.calls.length }).toEqual({
+      app: allowed, proxy: allowed ? 200 : 403, upstream: allowed ? 1 : 0,
+    });
   });
 
   it.each([

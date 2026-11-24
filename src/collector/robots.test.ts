@@ -7,6 +7,7 @@ import { LocalCollectorTransport, TransportFailure } from './transport';
 const agent = 'feed-rizomatico';
 const page = 'https://ejemplo.test/lecturas/?archivo=1';
 const robots = 'https://ejemplo.test/robots.txt';
+const redirect = (location: string, status = 302) => ({ status, headers: { location }, body: '' });
 
 describe('robots.txt', () => {
   it.each([
@@ -49,10 +50,51 @@ describe('robots.txt', () => {
     await expect(checkRobots(transport, page, agent)).resolves.toBe(false);
   });
 
-  it('no sigue redirecciones de robots.txt en Tauri', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 302, headers: { location: page } }));
-    await expect(checkRobots(new TauriTransport(fetch), page, agent)).resolves.toBe(false);
-    expect(fetch.mock.calls.map(([input]) => String(input))).toEqual([robots]);
+  it.each([true, false])('sigue de HTTP a HTTPS y aplica las reglas del destino (%s)', async (allowed) => {
+    const http = 'http://ejemplo.test/robots.txt';
+    const https = 'https://ejemplo.test/config/robots.txt';
+    const transport = new FakeTransport({
+      [http]: redirect(https, 301),
+      [https]: redirect('reglas.txt'),
+      'https://ejemplo.test/config/reglas.txt': { body: `User-agent: *\nDisallow: ${allowed ? '/otro' : '/lecturas'}` },
+    });
+
+    await expect(checkRobots(transport, 'http://ejemplo.test/lecturas/', agent)).resolves.toBe(allowed);
+    expect(transport.requests.map(({ url }) => url)).toEqual([http, https, 'https://ejemplo.test/config/reglas.txt']);
+    expect(transport.requests).toMatchObject(Array.from({ length: 3 }, () => ({ redirect: 'manual' })));
+  });
+
+  it.each([[5, true], [6, false]] as const)('limita la cadena de %s saltos', async (jumps, allowed) => {
+    const urls = [robots, ...Array.from({ length: jumps }, (_, index) => `${robots}?paso=${index + 1}`)];
+    const responses = Object.fromEntries(urls.slice(0, -1).map((url, index) => [
+      url, redirect(`?paso=${index + 1}`),
+    ]));
+    const transport = new FakeTransport({ ...responses, [urls.at(-1)!]: { body: 'User-agent: *\nAllow: /' } });
+
+    await expect(checkRobots(transport, page, agent)).resolves.toBe(allowed);
+    expect(transport.requests.map(({ url }) => url)).toEqual(urls.slice(0, 6));
+  });
+
+  it.each(['http://127.0.0.1/robots.txt', 'file:///robots.txt', 'http://[', ''])('deniega el destino inválido %j sin pedirlo', async (location) => {
+    const next = 'https://ejemplo.test/config/robots.txt';
+    const transport = new FakeTransport({
+      [robots]: redirect(next),
+      [next]: redirect(location),
+    });
+
+    await expect(checkRobots(transport, page, agent)).resolves.toBe(false);
+    expect(transport.requests.map(({ url }) => url)).toEqual([robots, next]);
+  });
+
+  it('lee el destino de robots.txt con el transporte de Tauri', async () => {
+    const next = 'https://ejemplo.test/reglas.txt';
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { Location: '/reglas.txt' } }))
+      .mockResolvedValueOnce(new Response('User-agent: *\nAllow: /'));
+
+    await expect(checkRobots(new TauriTransport(fetch), page, agent)).resolves.toBe(true);
+    expect(fetch.mock.calls.map(([input]) => String(input))).toEqual([robots, next]);
+    expect(fetch.mock.calls.every(([, init]) => init && 'maxRedirections' in init && init.maxRedirections === 0)).toBe(true);
   });
 
   it('el proxy web informa que no puede garantizar el control de redirecciones', async () => {

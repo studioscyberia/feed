@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import { app, nowIso, transport, type FeedMode } from './state.svelte';
+  import { app, inTauri, nowIso, transport, type FeedMode } from './state.svelte';
   import { addRecipeSource, addSource, buildEdition, buildFeedList, InvalidUrlError, refresh, removeSource, retainItem, sourceStates, type EditionView } from '../profile/operations';
   import { RecipeError } from '../collector/recipe';
   import { refKey } from '../feed/fold';
@@ -338,7 +338,9 @@
       </div>
       <div class="row">
         <button class="primary" type="submit" disabled={busy}>{t('feed.add.submit')}</button>
-        <button type="button" disabled={busy} onclick={() => submit(undefined, true)}>{t('feed.add.demo')}</button>
+        {#if !inTauri}
+          <button type="button" disabled={busy} onclick={() => submit(undefined, true)}>{t('feed.add.demo')}</button>
+        {/if}
       </div>
     </form>
     <details>

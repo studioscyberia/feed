@@ -9,7 +9,7 @@ import { newNodeId } from '../core/ids';
 import { makeRetain, touch } from '../core/territory';
 import { expireSediment, makeCollector, newSource, readSediment, readSources, readStoredSources, statePath } from '../collector/collector';
 import { pageRecipe, parseRecipe } from '../collector/recipe';
-import { normalizeFeedUrl } from '../collector/url-policy';
+import { normalizeFeedUrl, sameFeedAddress } from '../collector/url-policy';
 import { defaultLenses, fold, refKey, territoryOf } from '../feed/fold';
 import { buildList } from '../feed/list';
 import { readNodes } from '../publisher/publish';
@@ -19,7 +19,7 @@ export { InvalidUrlError, normalizeFeedUrl } from '../collector/url-policy';
 
 export async function addSource(store: Store, url: string, now: IsoDateTime, title?: string): Promise<SourceNode> {
   const normalized = normalizeFeedUrl(url);
-  const existing = (await readSources(store)).find((s) => s.url === normalized);
+  const existing = (await readSources(store)).find((s) => sameFeedAddress(s.url, normalized));
   if (existing) return existing;
   const source = newSource(newNodeId(), normalized, title, now);
   const stored = storedFrom(source);
@@ -29,7 +29,7 @@ export async function addSource(store: Store, url: string, now: IsoDateTime, tit
 
 export async function addRecipeSource(store: Store, recipeText: string, now: IsoDateTime): Promise<SourceNode> {
   const recipe = parseRecipe(recipeText);
-  const existing = (await readSources(store)).find((s) => s.url === recipe.pagina && s.connector === pageRecipe.id);
+  const existing = (await readSources(store)).find((s) => s.connector === pageRecipe.id && sameFeedAddress(s.url, recipe.pagina));
   if (existing) return existing;
   const source: SourceNode = {
     ...newSource(newNodeId(), recipe.pagina, recipe.titulo, now),

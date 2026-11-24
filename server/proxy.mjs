@@ -3,6 +3,8 @@
 // el navegador manda `Sec-Fetch-Site: cross-site` y se rechaza; y se exige que el Host sea local
 // para impedir el "DNS rebinding". No guarda nada y no tiene la llave de nadie (D62).
 
+import { isBlockedIp } from '../src/collector/private-ranges.mjs';
+
 const MAX_BYTES = 2_000_000;
 const TIMEOUT_MS = 15_000;
 const MAX_REDIRECTIONS = 5;
@@ -19,21 +21,6 @@ function allowFeedUrl(url) {
   const local = host === 'localhost' || host === 'local' ||
     ['.localhost', '.local', '.lan', '.home.arpa', '.internal'].some((suffix) => host.endsWith(suffix));
   return isHttp(url) && !url.username && !url.password && !local && !isBlockedIp(host);
-}
-
-function isBlockedIp(host) {
-  if (host.includes(':')) {
-    const firstGroup = Number.parseInt(host.split(':')[0] || '0', 16);
-    // IPv4 mapeado a IPv6 también queda fuera de 2000::/3.
-    return firstGroup < 0x2000 || firstGroup > 0x3fff || host.startsWith('2002:') || host.startsWith('2001:db8:');
-  }
-
-  if (!/^\d+\.\d+\.\d+\.\d+$/.test(host)) return false;
-  const [a, b, c] = host.split('.').map(Number);
-  return a === 0 || a === 10 || a === 127 ||
-    (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) || (a === 192 && ((b === 0 && c === 0) || b === 168)) ||
-    (a === 198 && (b === 18 || b === 19)) || a >= 224;
 }
 
 /** @param {import('node:http').IncomingMessage} req */

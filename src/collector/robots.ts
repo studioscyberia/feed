@@ -1,8 +1,9 @@
 import type { FetchResponse, Transport } from '../contracts';
-import { feedRequest } from './feed-common';
+import { feedRequest, publicFeedUrl } from './feed-common';
 import { RequestBudgetFailure, TransportFailure, type FetchRequestWithRedirect } from './transport';
 
 const MAX_BYTES = 512 * 1024;
+const MAX_REDIRECTIONS = 5;
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
@@ -96,7 +97,17 @@ export async function checkRobots(transport: Transport, pageUrl: string | URL, a
   };
   let response: FetchResponse | undefined;
   try {
-    response = await transport.fetch(request);
+    let url = request.url;
+    for (let redirects = 0; ; redirects += 1) {
+      response = await transport.fetch({ ...request, url });
+      if (response.status < 300 || response.status >= 400) break;
+
+      const location = response.headers.location?.trim();
+      response = undefined;
+      const next = location && redirects < MAX_REDIRECTIONS ? publicFeedUrl(location, url) : undefined;
+      if (!next) break;
+      url = next.href;
+    }
   } catch (error) {
     if (error instanceof RequestBudgetFailure || (error instanceof TransportFailure && error.error.code === 'blocked')) throw error;
   }

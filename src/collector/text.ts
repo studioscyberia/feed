@@ -59,6 +59,7 @@ function scanText(html: string, lenient: boolean): string {
 
     if (part === '<') {
       const next = html[cursor] ?? '';
+      const opensTag = tagInitial.test(next);
       opening.lastIndex = start;
       const block = blockInitial.test(next) ? opening.exec(html) : null;
       const comment = next === '!' && html.startsWith('<!--', start);
@@ -102,14 +103,13 @@ function scanText(html: string, lenient: boolean): string {
       }
 
       lineBreak.lastIndex = start;
-      if (breakInitial.test(next) && lineBreak.test(html)) {
+      if ((opensTag || lenient) && breakInitial.test(next) && lineBreak.test(html)) {
         cursor = lineBreak.lastIndex;
         part = '\n';
-      } else {
-        insideTag ||= tagInitial.test(next);
+      } else if (opensTag || lenient || insideTag) {
+        insideTag ||= opensTag;
         if (tagOutput === -1) {
-          // Conserva el texto de una etiqueta corriente incompleta. Si llega el primer «>»,
-          // descarta lo acumulado desde «<», tal como hacía la conversión anterior.
+          // Guarda desde dónde se descarta el marcado al encontrar «>» o al terminar el HTML.
           tagOutput = parts.length;
           tagSeparator = separator;
         }
@@ -145,6 +145,7 @@ function scanText(html: string, lenient: boolean): string {
       separator = '';
     }
   }
+  if (!lenient && tagOutput !== -1) parts.length = tagOutput;
   return parts.join('').trim();
 }
 

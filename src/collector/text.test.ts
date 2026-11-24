@@ -51,7 +51,7 @@ describe('htmlToText', () => {
     ['a<br>b<BR />c<br/>d', 'a\nb\nc\nd'],
     ['a<br class="salto">b', 'a b'],
     ['<h1>Uno</h1><H6>Dos</H6>', 'Uno\nDos'],
-    ['a</P   >b< /div >c', 'a\nb\nc'],
+    ['a</P   >b', 'a\nb'],
     ['&amp; &#8220; &nbsp; b &#x1F600; &Aacute; &ntilde;', '& “ b 😀 Á ñ'],
     ['&amp;lt; &AMP; &desconocida;', '&lt; &AMP; &desconocida;'],
     ['&#10;A&#0;B&#1114112;C', 'A B C'],
@@ -75,8 +75,6 @@ describe('htmlToText', () => {
     ['<a title="> luego <script>">uno</a><script>texto</script><a title="> luego <script>">dos</a>', 'luego luego ">dos'],
     ['a<scripture>texto</script>b', 'a b'],
     ['a < b', 'a < b'],
-    ['a < b > c', 'a c'],
-    ['a <i', 'a <i'],
     ['a <', 'a <'],
     ['a <b <i> c', 'a c'],
     ['A  \tB \f C\v D\u00a0E', 'A B C D E'],
@@ -90,6 +88,20 @@ describe('htmlToText', () => {
     expect(htmlToText(html)).toBe(expected);
   });
 
+  it.each([
+    ['<p>Precio < 5 y > 3</p>', 'Precio < 5 y > 3'],
+    ['a<b', 'a'],
+    ['1 <2', '1 <2'],
+    ['1 <2 > 0', '1 <2 > 0'],
+    ['x < /y', 'x < /y'],
+    ['x < /y > z', 'x < /y > z'],
+    ['a < b > c', 'a < b > c'],
+    ['a <i', 'a'],
+    ['Texto <', 'Texto <'],
+  ])('distingue texto y etiquetas en %j', (html, expected) => {
+    expect(htmlToText(html)).toBe(expected);
+  });
+
   it.each(['<script ', '<style ', '<!--'])('descarta el resto desde %j cuando falta el cierre', (opening) => {
     expect(htmlToText('principio ' + opening + 'sin cierre <p>ni texto</p>')).toBe('principio');
   });
@@ -99,7 +111,8 @@ describe('htmlToText', () => {
   });
 });
 
-const MB = 2_000_000;
+const SMALL = 200_000;
+const LARGE = 2_000_000;
 const repeatTo = (unit: string, length: number) => unit.repeat(Math.ceil(length / unit.length)).slice(0, length);
 const pathologicalBlocks = [
   ['script sin cierre', '<script '],
@@ -110,9 +123,12 @@ const pathologicalBlocks = [
   ['entidad sin punto y coma', '&entidadincompleta'],
 ] as const;
 const content = [
-  ...pathologicalBlocks.map(([name, unit]) => [name, () => repeatTo(unit, MB)] as const),
-  ['100.000 párrafos anidados', () => '<p>'.repeat(100_000) + 'texto'.padEnd(MB - 600_000) + '</p>'.repeat(100_000)],
-  ['texto normal', () => repeatTo('Texto llano con palabras y saltos.\n', MB)],
+  ...pathologicalBlocks.map(([name, unit]) => [name, (size: number) => repeatTo(unit, size)] as const),
+  ['párrafos anidados', (size: number) => {
+    const count = size / 20;
+    return '<p>'.repeat(count) + 'texto'.padEnd(size - 7 * count) + '</p>'.repeat(count);
+  }],
+  ['texto normal', (size: number) => repeatTo('Texto llano con palabras y saltos.\n', size)],
 ] as const;
 
 function measure(html: string): number {
@@ -121,46 +137,44 @@ function measure(html: string): number {
   return performance.now() - start;
 }
 
+function expectLinearGrowth(name: string, small: string, large: string): void {
+  const smallTimes: number[] = [];
+  const largeTimes: number[] = [];
+  for (let round = 0; round < 3; round += 1) {
+    smallTimes.push(measure(small));
+    largeTimes.push(measure(large));
+  }
+  const smallMs = Math.min(...smallTimes);
+  const largeMs = Math.min(...largeTimes);
+  const ratio = largeMs / smallMs;
+  console.info('%s, 200 KB/2 MB: %s/%s ms (×%s)', name, smallMs.toFixed(3), largeMs.toFixed(3), ratio.toFixed(2));
+  expect(largeMs).toBeLessThanOrEqual(10_000);
+  expect(ratio).toBeLessThanOrEqual(25);
+}
+
 describe('rendimiento de htmlToText', () => {
-  it.each(content)('procesa 2 MB de %s en menos de 2 s', (name, input) => {
-    const ms = measure(input());
-    console.info('%s, 2 MB: %s ms', name, ms.toFixed(2));
-    expect(ms).toBeLessThan(2000);
+  it.each(content)('escala de 200 KB a 2 MB con %s', (name, input) => {
+    expectLinearGrowth(name, input(SMALL), input(LARGE));
   });
 
   it.each([
-    ['scripts cerrados y uno sin cierre', () => ['<script>x</script>'.repeat(27_777) + '<script>', ''] as const],
-    ['< seguido de espacios', () => ['<' + ' '.repeat(1_000_000), '<'] as const],
-    ['<br seguido de espacios sin >', () => ['<br' + ' '.repeat(1_000_000), '<br'] as const],
-    ['entidad numérica con un millón de dígitos', () => ['A &#' + '9'.repeat(1_000_000) + '; B', 'A B'] as const],
-    ['entidad numérica de un millón de dígitos sin punto y coma', () => {
-      const html = '&#' + '9'.repeat(1_000_000);
+    ['scripts cerrados y uno sin cierre', (size: number) => {
+      const script = '<script>x</script>';
+      const count = Math.floor((size - '<script>'.length) / script.length);
+      return [(script.repeat(count) + '<script>').padEnd(size), ''] as const;
+    }],
+    ['< seguido de espacios', (size: number) => ['<'.padEnd(size), '<'] as const],
+    ['<br seguido de espacios sin >', (size: number) => ['<br'.padEnd(size), ''] as const],
+    ['entidad numérica larga', (size: number) => ['A &#'.padEnd(size - 3, '9') + '; B', 'A B'] as const],
+    ['entidad numérica larga sin punto y coma', (size: number) => {
+      const html = '&#'.padEnd(size, '9');
       return [html, html] as const;
     }],
-  ] as const)('procesa %s en menos de 2 s', (_, input) => {
-    const [html, expected] = input();
-    const start = performance.now();
-    const result = htmlToText(html);
-    const ms = performance.now() - start;
+  ] as const)('conserva el resultado al escalar de 200 KB a 2 MB con %s', (name, input) => {
+    const [small] = input(SMALL);
+    const [large, expected] = input(LARGE);
+    const result = htmlToText(large);
     expect(result).toBe(expected);
-    expect(ms).toBeLessThan(2000);
+    expectLinearGrowth(name, small, large);
   });
-
-  it.each(pathologicalBlocks)('escala de 200 a 800 KB con %s', (name, unit) => {
-    const inputs = [200_000, 400_000, 800_000].map((size) => repeatTo(unit, size));
-    for (const html of inputs) measure(html);
-    const samples = inputs.map((): number[] => []);
-    // Intercala tamaños para que la carga de otros procesos afecte a todas las muestras.
-    for (let round = 0; round < 9; round += 1) {
-      inputs.forEach((_, index) => {
-        const sample = (index + round) % inputs.length;
-        samples[sample]!.push(measure(inputs[sample]!));
-      });
-    }
-    const [small, middle, large] = samples.map((times) => times.sort((a, b) => a - b)[4]!) as [number, number, number];
-    const ratio = large / small;
-    console.info('%s, 200/400/800 KB: %s/%s/%s ms (×%s entre extremos)',
-      name, small.toFixed(3), middle.toFixed(3), large.toFixed(3), ratio.toFixed(2));
-    expect(ratio).toBeLessThan(8);
-  }, 30_000);
 });

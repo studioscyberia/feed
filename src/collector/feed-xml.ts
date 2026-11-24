@@ -155,9 +155,9 @@ export function pickDiscoveredFeed(candidates: DiscoveredFeed[]): string | undef
 }
 
 export function isCommentsFeed(feed: { url: string; title?: string }): boolean {
-  const title = feed.title?.normalize('NFD').replace(/\p{M}/gu, '') ?? '';
-  // En inglés, «comment» y «comments» cuentan como palabras completas para admitir «Commentary».
-  if (/\b(?:comments?\b|comentari)/i.test(title)) return true;
+  const title = feed.title?.normalize('NFD').replace(/\p{M}/gu, '').trim() ?? '';
+  if (/^(?:comments?\s+on|comments\s+for|comentarios\s+(?:en|sobre|de))\s+\S/i.test(title)
+    || /^.+»\s*(?:comments\s+feed|feed\s+de\s+comentarios)$/i.test(title)) return true;
 
   try {
     const { pathname } = new URL(feed.url);
