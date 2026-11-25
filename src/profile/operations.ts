@@ -40,18 +40,27 @@ export async function addSource(store: Store, url: string, now: IsoDateTime, tit
 }
 
 export async function refresh(store: Store, transport: Transport, now: IsoDateTime, only?: NodeId[]) {
-  const settings = await readDecayDays(store);
+  const days = await readDecayDays(store);
   const report = await makeCollector({ transport }).run(store, { now, budget: { maxRequests: 50, maxMs: 60_000, perHostConcurrency: 1 }, ...(only ? { only } : {}) });
-  report.expired = await expireSediment(store, now, settings);
+  report.expired = days === null ? 0 : await expireSediment(store, now, days);
   return report;
 }
 
-async function readDecayDays(store: Store): Promise<number> {
+const DEFAULT_SEDIMENT_DAYS = 30;
+
+/**
+ * Días antes de que lo que llegó caduque. `null`: la persona eligió que no caduque (D110).
+ * Un valor ausente o que no se entiende cae en el valor de fábrica: ante la duda no se
+ * conserva para siempre ni se borra antes de lo esperado.
+ */
+export async function readDecayDays(store: Store): Promise<number | null> {
   const raw = await store.read('profile.json');
   try {
-    return (JSON.parse(new TextDecoder().decode(raw ?? new Uint8Array())) as { decay?: { sedimentDays?: number } }).decay?.sedimentDays ?? 30;
+    const days = (JSON.parse(new TextDecoder().decode(raw ?? new Uint8Array())) as { decay?: { sedimentDays?: unknown } }).decay?.sedimentDays;
+    if (days === null) return null;
+    return typeof days === 'number' && Number.isFinite(days) && days > 0 ? days : DEFAULT_SEDIMENT_DAYS;
   } catch {
-    return 30;
+    return DEFAULT_SEDIMENT_DAYS;
   }
 }
 

@@ -221,7 +221,13 @@ export type PublishIssue =
   | { level: 'block'; code: 'third-party-media'; node: Iri; path: string }
   | { level: 'block'; code: 'unsigned'; node: Iri }
   | { level: 'block'; code: 'private-reference'; node: Iri; refersTo: Iri }
-  | { level: 'warn'; code: 'no-license' | 'no-contact' | 'same-origin-as-app'; node?: Iri };
+  | { level: 'warn'; code: 'no-license' | 'no-contact' | 'same-origin-as-app'; node?: Iri }
+  /** Una imagen pública no tiene copia reducida: saldría con sus metadatos, quizá con ubicación (D107). */
+  | { level: 'block'; code: 'media-not-reduced'; node: Iri; path: string }
+  /** Una imagen pública no tiene texto alternativo (D84, D107). */
+  | { level: 'warn'; code: 'no-alt'; node: Iri; path: string }
+  /** Un medio supera lo que cabe por archivo en un hosting gratuito (D107). */
+  | { level: 'warn'; code: 'media-too-large'; node: Iri; path: string; bytes: number };
 
 export interface PublishPlan {
   /** Archivos de la carpeta pública: cáscara, mundo, datos, feeds, identidad, cabeceras. */

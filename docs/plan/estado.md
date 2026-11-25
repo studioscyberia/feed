@@ -2,7 +2,44 @@
 
 Dónde va el trabajo de `../prompt-plan-fable.md` y qué sigue. Las notas de cada tarea de construcción van en `estado/<id>.md`.
 
-Última actualización: 2026-11-15.
+Última actualización: 2026-11-16.
+
+## Giro del territorio (16 de noviembre de 2026): diseño terminado, sin construir
+
+Encargo: `../prompt-fable-territorio.md`. El usuario lo cambió en la primera ronda: el territorio se hace **fuera** de la app, con la IA de cada persona, y lo que se construye es recibirlo, conectarlo y el feed.
+
+| Entregable | Estado |
+|---|---|
+| Leer el diseño y el código | Hecho |
+| Ronda 1: enfoque | Hecho. D102 a D105 en `../decisiones.md` |
+| Ronda 2: qué se comparte, medios y comercio | Hecho. D106 a D108; el usuario eligió lo recomendado |
+| `../territorio.md` | Hecho, con fuentes fechadas y una lista de lo que no se pudo verificar |
+| Contratos | Hecho en `src/contracts/`: `OfferNode`, `OfferContact`, `WorkMedium`, clase `collection`, `MediaRef.bytes` y `.reduced`, tres hallazgos de entrada y tres problemas de publicación. `pnpm verify` pasa: tipos, 86 pruebas y construcción |
+| ADR 0027, el territorio se trae hecho | Hecho |
+| Amenazas 28 a 33 | Hecho en `../arquitectura/03-amenazas.md` |
+| Plan | Hecho en `10-territorio.md`: quince fichas en cuatro cortes, el prototipo PT1 y seis encargos de arranque |
+| El inicio como flujo, por tramos o sin fin | Hecho: D109, `ProfileManifest.flow` en `src/contracts/perfil.ts` y la ficha T3-A5 |
+| Caducidad modulable y continuación del flujo | Hecho: D110 y D111. El plazo `null` («no caduca») ya se respeta en `src/profile/operations.ts`, con seis pruebas. La pantalla de ajustes y la deriva son de T3-A5. «Pedir más a las fuentes» espera a M4-R9 y a un acuerdo de contrato |
+| `../README.md`, `../mapa-del-proceso.md`, `00-indice.md`, `../aprendizaje/pendientes.md` | Actualizados |
+
+### Lo que queda abierto
+
+| Punto | Quién |
+|---|---|
+| A10: si un mundo publicado puede conectarse a servidores que declara | El usuario, con lo que prepare T3-SG1 |
+| La pieza del usuario en el contrato: `OfferContact` en `src/contracts/datos.ts` | El usuario |
+| El formato «mundo en un texto» es provisional | Lo confirma o lo cambia el prototipo PT1 |
+| La cuenta de 100 tareas no se recalculó | Se rehace al cerrar el corte 4 |
+| `arquitectura/README.md`, `01-contexto-y-componentes.md`, `02-flujos.md` y `vision.md` siguen describiendo el editor del mundo dentro de la app | Quien tome T1-A1 propone el ajuste por acuerdo; mientras tanto manda `territorio.md` |
+| Nada de esta sesión está en un commit | El usuario |
+
+### Lo que no se hizo y conviene saber
+
+- No se construyó ni se probó nada del giro: solo cambiaron tipos y documentos. El único cambio en código que corre es una línea en `src/core/codec.ts`, para que el codec conozca los campos de `Offer`.
+- Ningún hecho legal se leyó en su fuente primaria. La lista está al final de `../territorio.md`.
+- Las pruebas en navegador que piden T1-M1, T1-W2 y T2-W3 no se pueden automatizar hoy, porque el repositorio no tiene Playwright (P04). Sus fichas lo dicen.
+
+**Qué sigue:** abrir hasta tres sesiones con los encargos de `10-territorio.md`. Recomendados: PT1, T1-E1 y T1-W1.
 
 ## Construcción del recorrido mínimo (15 de noviembre de 2026)
 
