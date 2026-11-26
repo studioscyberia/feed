@@ -5,7 +5,8 @@ import { MemoryStore, putFile } from '../stores/memory';
 import { FakeTransport, NOW, type Canned } from '../testkit';
 import { makeCollector, newSource, readSediment, readState } from './collector';
 import { itemKey } from './feed-common';
-import { parseRecipe, RecipeError } from './recipe';
+import { makePageRecipe, parseRecipe, RecipeError } from './recipe';
+import { RecipeTimeoutError } from './recipe-runner';
 import { TauriTransport } from './tauri-transport';
 
 const page = 'https://ejemplo.test/lecturas/';
@@ -208,5 +209,25 @@ describe('recetas ante páginas hostiles', () => {
   it('un enlace a la red local no entra en el ítem', async () => {
     const { items } = await collect('<article class="lectura"><h2><a href="http://192.168.1.1/admin">Router</a></h2></article><article class="lectura"><h2><a href="/ok">Bien</a></h2></article>');
     expect(items.map((i) => i.url)).toEqual(['https://ejemplo.test/ok']);
+  });
+});
+
+describe('receta con tiempo límite', () => {
+  it('si la extracción agota el plazo, la fuente muestra un error y no guarda nada', async () => {
+    const { store } = await setup();
+    const transport = new FakeTransport({ [robots]: { body: '' }, [page]: { body: html } });
+    const slow = makePageRecipe(() => Promise.reject(new RecipeTimeoutError(5000)));
+    const report = await makeCollector({ transport, connectors: [slow] }).run(store, opts);
+    expect(report.sources[0]?.error?.detail).toMatch(/tardó más de 5 s/);
+    expect(await readSediment(store)).toEqual([]);
+  });
+
+  it('el conector le pasa al hilo aparte el HTML, la receta y la dirección final', async () => {
+    const { store, source } = await setup();
+    const transport = new FakeTransport({ [robots]: { body: '' }, [page]: { body: html, finalUrl: 'https://ejemplo.test/archivo/' } });
+    const seen: unknown[] = [];
+    const spy = makePageRecipe(async (input) => { seen.push(input); return { ok: true, items: [] }; });
+    await makeCollector({ transport, connectors: [spy] }).run(store, opts);
+    expect(seen).toMatchObject([{ html, finalUrl: 'https://ejemplo.test/archivo/', source: source.id, recipe: { entrada: 'article.lectura' } }]);
   });
 });

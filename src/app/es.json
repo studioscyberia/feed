@@ -122,6 +122,8 @@
   "feed.recipe.error.web-redirect": "El recolector web no puede impedir redirecciones al leer una receta.",
   "feed.recipe.error.page-size": "El HTML de la página supera los 2 MB.",
   "feed.recipe.error.too-many-elements": "La página tiene demasiados elementos (más de {max}): la receta no se aplicó para no congelar la app.",
+  "feed.recipe.error.timeout": "La receta tardó más de {seconds} s en leer la página y se detuvo para no congelar la app.",
+  "feed.recipe.error.worker": "No se pudo aplicar la receta. Motivo: {detail}",
   "feed.recipe.error.no-entries": "La receta no encontró ninguna entrada en la página: puede que la página haya cambiado.",
   "feed.error.no-discovery": "Esta dirección es una página web y no anuncia ningún feed.",
   "feed.error.html-after-ok": "Esta fuente devolvió una página web en lugar de su feed. Puede ser un aviso temporal: no se cambió nada.",
