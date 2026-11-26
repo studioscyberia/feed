@@ -2,12 +2,11 @@ import { parse, type HTMLElement } from 'node-html-parser';
 import { SCHEMA_VERSION, type Connector, type SedimentItem } from '../contracts';
 import { t } from '../app/i18n';
 import { absolute, checkHttpStatus, FeedParseError, feedRequest, imageRef, itemKey, publicFeedUrl } from './feed-common';
-import { checkRobots } from './robots';
+import { checkRobots, ROBOTS_AGENT } from './robots';
 import { clip, htmlToText } from './text';
 import { TransportFailure, type FetchRequestWithRedirect } from './transport';
 import { normalizeFeedUrl } from './url-policy';
 
-const AGENT = 'feed-rizomatico';
 const MAX_JSON_BYTES = 4 * 1024;
 const MAX_SELECTOR_LENGTH = 200;
 const MAX_ITEMS = 50;
@@ -163,10 +162,10 @@ export const pageRecipe: Connector = {
     if (typeof text !== 'string') throw new FeedParseError(t('feed.recipe.error.stored'));
     const receta = parseRecipe(text);
     const page = new URL(receta.pagina);
-    if (!await checkRobots(ctx.transport, page, AGENT)) {
+    if (!await checkRobots(ctx.transport, page, ROBOTS_AGENT)) {
       throw new TransportFailure({ code: 'blocked', url: page.href, message: t('feed.recipe.error.robots', { host: page.host }) });
     }
-    const request: FetchRequestWithRedirect = { ...feedRequest(page.href), headers: { 'User-Agent': AGENT }, redirect: 'manual' };
+    const request: FetchRequestWithRedirect = { ...feedRequest(page.href), headers: { 'User-Agent': ROBOTS_AGENT }, redirect: 'manual' };
     const response = await ctx.transport.fetch(request);
     const blocked = (message: string) => new TransportFailure({ code: 'blocked', url: page.href, message });
     checkHttpStatus(response.status);

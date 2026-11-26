@@ -8,6 +8,7 @@ import { SCHEMA_VERSION } from '../contracts';
 import { t } from '../app/i18n';
 import { absolute, checkHttpStatus, FeedParseError, feedRequest, firstContentImage, imageRef, itemKey, publicFeedUrl, tagAttributes, type EntryImage } from './feed-common';
 import { probeCandidates } from './probe-candidates';
+import { fetchRobots, robotsPolicyAllows, ROBOTS_AGENT, type RobotsPolicy } from './robots';
 import { clip, decodeEntities, htmlToText, titleToText } from './text';
 import { RequestBudgetFailure } from './transport';
 import { wpJson, wpPostsUrl } from './wp-json';
@@ -427,17 +428,31 @@ async function discoverPageFeed(source: SourceNode, ctx: CollectContext, html: s
     if (result) return result;
   }
 
+  // Lo adivinado (no lo que el sitio anuncia) respeta robots.txt, que se descarga una sola vez.
+  let robots: Promise<RobotsPolicy> | undefined;
+  async function guessAllowed(url: URL): Promise<boolean> {
+    if (attempted.has(probeKey(url))) return false;
+    robots ??= fetchRobots(ctx.transport, page!.origin, ROBOTS_AGENT).catch((error: unknown) => {
+      if (error instanceof RequestBudgetFailure) throw error;
+      return { kind: 'deny' } as const;
+    });
+    return robotsPolicyAllows(await robots, url, ROBOTS_AGENT);
+  }
+
   // Las rutas conocidas de probeCandidates no incluyen feeds de comentarios.
   for (const candidate of probeCandidates(page)) {
     const url = publicFeedUrl(candidate);
-    if (url?.origin !== page.origin) continue;
+    if (url?.origin !== page.origin || !(await guessAllowed(url))) continue;
     const result = await probeFeed(url);
     if (result) return result;
   }
 
   if (!api) {
-    const result = await probeWp(new URL('/wp-json/', page.origin));
-    if (result) return result;
+    const root = new URL('/wp-json/', page.origin);
+    if (await guessAllowed(new URL(wpPostsUrl(root)))) {
+      const result = await probeWp(root);
+      if (result) return result;
+    }
   }
   throw new FeedParseError(t('feed.error.no-discovery'));
 }

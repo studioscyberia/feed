@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CollectContext, CollectorBudget, SourceState, WriteOp } from '../contracts';
+import type { CollectContext, CollectorBudget, FetchRequest, FetchResponse, SourceState, WriteOp } from '../contracts';
 import { codec, storedFrom } from '../core/codec';
 import { newNodeId, uuidV7 } from '../core/ids';
 import { addSource, refresh } from '../profile/operations';
@@ -24,9 +24,37 @@ const page = (links = '') => `<!doctype html><html><head>${links}</head><body>Un
 const rssLink = (href: string, title?: string) =>
   `<link rel="alternate" type="application/rss+xml" href="${href}"${title ? ` title="${title}"` : ''}>`;
 
+/**
+ * Las peticiones a robots.txt van en una lista aparte («robots») para que las pruebas de la escalera
+ * sigan leyendo solo las peticiones de contenido. Sin respuesta guardada, robots.txt responde 404.
+ */
+class Fake extends FakeTransport {
+  robots: string[] = [];
+  constructor(private readonly canned: Record<string, Canned>) {
+    super(canned);
+  }
+  override async fetch(req: FetchRequest): Promise<FetchResponse> {
+    if (new URL(req.url).pathname !== '/robots.txt') return super.fetch(req);
+    this.robots.push(req.url);
+    if (req.url in this.canned) {
+      const response = await super.fetch(req);
+      this.requests.pop();
+      return response;
+    }
+    return { status: 404, headers: {}, body: new Uint8Array(), finalUrl: req.url, notModified: false };
+  }
+}
+
+/** Todas las peticiones en orden, contando robots.txt donde se pidió. */
+const urls = (transport: Fake) => {
+  const out = transport.requests.map(({ url }) => url);
+  if (transport.robots.length) out.splice(1, 0, ...transport.robots);
+  return out;
+};
+
 function setup(responses: Record<string, Canned>, url = PAGE) {
   const source = newSource(newNodeId(), url, undefined, NOW);
-  const transport = new FakeTransport(responses);
+  const transport = new Fake(responses);
   const state: SourceState = { source: source.id, seen: [] };
   const ctx: CollectContext = { transport, state, now: NOW, maxTextChars: 8000 };
   return { source, transport, state, collect: () => feeds.feedXml.collect(source, ctx) };
@@ -168,7 +196,7 @@ describe('autodescubrimiento de feeds', () => {
 
     await expect(feeds.feedXml.collect(source, { transport, state: { source: source.id, seen: [] }, now: NOW, maxTextChars: 8000 }))
       .resolves.toMatchObject({ discoveredUrl: ROUTES[0] });
-    expect(requests).toEqual([PAGE, ROUTES[0]]);
+    expect(requests).toEqual([PAGE, 'https://ejemplo.test/robots.txt', ROUTES[0]]);
   });
 
   it('conserva solo los cinco primeros feeds anunciados, en orden', () => {
@@ -345,7 +373,7 @@ describe('autodescubrimiento de feeds', () => {
 
   it('al agregar dos veces la página conserva una fuente y una copia de sus entradas', async () => {
     const store = new MemoryStore();
-    const transport = new FakeTransport({ [PAGE]: { body: page(rssLink(FEED)) }, [FEED]: { body: RSS } });
+    const transport = new Fake({ [PAGE]: { body: page(rssLink(FEED)) }, [FEED]: { body: RSS } });
     const first = await addSource(store, PAGE, NOW);
     await refresh(store, transport, NOW, [first.id]);
 
@@ -365,7 +393,7 @@ describe('autodescubrimiento de feeds', () => {
     const store = new MemoryStore();
     const earlier = '2026-11-01T12:00:00.000Z';
     const source = await addSource(store, PAGE, earlier, 'Mi fuente antigua');
-    const previousCollector = makeCollector({ transport: new FakeTransport({ [PAGE]: { body: ATOM, headers: { etag: 'original' } } }) });
+    const previousCollector = makeCollector({ transport: new Fake({ [PAGE]: { body: ATOM, headers: { etag: 'original' } } }) });
     await previousCollector.run(store, { now: earlier, budget });
     const state = await readState(store, source.id);
     const sediment = await readSediment(store);
@@ -377,7 +405,7 @@ describe('autodescubrimiento de feeds', () => {
       [PAGE]: { body: page(rssLink(FEED)), headers: { etag: 'mantenimiento' } },
       [FEED]: { body: RSS },
     };
-    const transport = new FakeTransport(responses);
+    const transport = new Fake(responses);
     const collector = makeCollector({ transport });
     const report = await collector.run(store, { now: NOW, budget, only: [source.id] });
     const error = { at: NOW, code: 'parse', detail: HTML_AFTER_OK };
@@ -404,7 +432,7 @@ describe('autodescubrimiento de feeds', () => {
   it('una página con descubrimiento consume las dos peticiones del presupuesto', async () => {
     const otherUrl = 'https://ejemplo.test/otro.xml';
     const store = new MemoryStore();
-    const transport = new FakeTransport({ [PAGE]: { body: page(rssLink(FEED)) }, [FEED]: { body: RSS }, [otherUrl]: { body: ATOM } });
+    const transport = new Fake({ [PAGE]: { body: page(rssLink(FEED)) }, [FEED]: { body: RSS }, [otherUrl]: { body: ATOM } });
     const source = newSource(uuidV7(1, new Uint8Array(10)), PAGE, undefined, NOW);
     const other = newSource(uuidV7(2, new Uint8Array(10)), otherUrl, undefined, NOW);
     await store.apply([source, other].map((node) => {
@@ -423,7 +451,7 @@ describe('autodescubrimiento de feeds', () => {
 
   it('con una sola petición deja la página para reintentar el descubrimiento en la próxima corrida', async () => {
     const store = new MemoryStore();
-    const transport = new FakeTransport({ [PAGE]: { body: page(rssLink(FEED)) }, [FEED]: { body: RSS } });
+    const transport = new Fake({ [PAGE]: { body: page(rssLink(FEED)) }, [FEED]: { body: RSS } });
     const source = await addSource(store, PAGE, NOW);
     const collector = makeCollector({ transport });
 
@@ -452,7 +480,7 @@ const withImage = (source_url: string) => ({ 'wp:featuredmedia': [{ source_url }
 async function runPage(responses: Record<string, Canned>, url = PAGE) {
   const store = new MemoryStore();
   const source = await addSource(store, url, NOW);
-  const transport = new FakeTransport(responses);
+  const transport = new Fake(responses);
   const report = await refresh(store, transport, NOW, [source.id]);
   return { store, source, transport, report };
 }
@@ -740,11 +768,12 @@ describe('descubrimiento ampliado', () => {
   it('respeta el presupuesto de la corrida y deja la fuente para reintentar', async () => {
     const store = new MemoryStore();
     const source = await addSource(store, PAGE, NOW);
-    const transport = new FakeTransport({ [PAGE]: { body: page() } });
+    const transport = new Fake({ [PAGE]: { body: page() } });
     const report = await makeCollector({ transport }).run(store, { now: NOW, budget: { ...budget, maxRequests: 2 } });
 
     expect(report.sources[0]).toMatchObject({ error: { code: 'unavailable', detail: expect.stringMatching(/límite de peticiones/) } });
-    expect(transport.requests.map(({ url }) => url)).toEqual([PAGE, ROUTES[0]]);
+    // robots.txt cuenta para el presupuesto: la página y robots.txt agotan las dos peticiones.
+    expect(urls(transport)).toEqual([PAGE, 'https://ejemplo.test/robots.txt']);
     expect(await readSources(store)).toEqual([source]);
   });
 
@@ -782,7 +811,7 @@ describe('descubrimiento ampliado', () => {
     const sourcesBefore = await readSources(store);
     const state = await readState(store, source.id);
     const other = await addSource(store, WP, NOW);
-    const transport = new FakeTransport({ [PAGE]: { body: page() }, [WP]: posts([post]) });
+    const transport = new Fake({ [PAGE]: { body: page() }, [WP]: posts([post]) });
     const report = await refresh(store, transport, NOW, [source.id]);
 
     const error = { at: NOW, code: 'parse', detail: HTML_AFTER_OK };
@@ -807,7 +836,7 @@ describe('descubrimiento ampliado', () => {
     }
     const store = new RejectSourceWrite();
     const source = await addSource(store, PAGE, NOW);
-    const transport = new FakeTransport({
+    const transport = new Fake({
       [PAGE]: { body: page() },
       [WP]: { ...posts([post]), headers: { etag: 'posts-v1' } },
     });
@@ -824,5 +853,55 @@ describe('descubrimiento ampliado', () => {
     expect(retry.sources[0]).toMatchObject({ newItems: 1 });
     expect(await readSources(store)).toMatchObject([{ url: WP, connector: 'wp-json' }]);
     expect(await readSediment(store)).toHaveLength(1);
+  });
+});
+
+describe('robots.txt en las rutas adivinadas', () => {
+  const ROBOTS = 'https://ejemplo.test/robots.txt';
+  const robots = (body: string) => ({ [ROBOTS]: { body } });
+  const guessed = [...ROUTES, WP];
+
+  it('con «Disallow: /» pide solo la página y robots.txt, sin rutas adivinadas ni /wp-json/', async () => {
+    const { collect, transport } = setup({ [PAGE]: { body: page() }, ...robots('User-agent: *\nDisallow: /\n') });
+    await expect(collect()).rejects.toThrow(NO_FEED);
+    expect(urls(transport)).toEqual([PAGE, ROBOTS]);
+  });
+
+  it('salta solo la ruta prohibida y prueba la siguiente', async () => {
+    const rss = ROUTES[1]!;
+    const { collect, transport } = setup({ [PAGE]: { body: page() }, ...robots('User-agent: *\nDisallow: /feed/\n'), [rss]: { body: RSS } });
+    await expect(collect()).resolves.toMatchObject({ discoveredUrl: rss });
+    // «Disallow: /feed/» no cubre «/feed»: robots.txt compara prefijos.
+    expect(urls(transport)).toEqual([PAGE, ROBOTS, 'https://ejemplo.test/feed', rss]);
+  });
+
+  it('con robots.txt 404 prueba todas las rutas adivinadas como antes', async () => {
+    const { collect, transport } = setup({ [PAGE]: { body: page() } });
+    await expect(collect()).rejects.toThrow(NO_FEED);
+    expect(urls(transport)).toEqual([PAGE, ROBOTS, ...guessed]);
+  });
+
+  it('con robots.txt 503 no prueba ninguna ruta adivinada', async () => {
+    const { collect, transport } = setup({ [PAGE]: { body: page() }, [ROBOTS]: { status: 503, body: '' } });
+    await expect(collect()).rejects.toThrow(NO_FEED);
+    expect(urls(transport)).toEqual([PAGE, ROBOTS]);
+  });
+
+  it('un feed anunciado se pide aunque robots.txt lo prohíba, sin consultar robots.txt', async () => {
+    const { collect, transport } = setup({ [PAGE]: { body: page(rssLink(FEED)) }, [FEED]: { body: RSS }, ...robots('User-agent: *\nDisallow: /\n') });
+    await expect(collect()).resolves.toMatchObject({ discoveredUrl: FEED });
+    expect(urls(transport)).toEqual([PAGE, FEED]);
+  });
+
+  it('la API anunciada por la página no consulta robots.txt', async () => {
+    const { collect, transport } = setup({ [PAGE]: { body: page(apiLink('/wp-json/')) }, [WP]: posts([post]), ...robots('User-agent: *\nDisallow: /\n') });
+    await expect(collect()).resolves.toMatchObject({ discoveredConnector: 'wp-json' });
+    expect(urls(transport)).toEqual([PAGE, WP]);
+  });
+
+  it('respeta una regla para nuestro agente aunque «*» lo permita', async () => {
+    const { collect, transport } = setup({ [PAGE]: { body: page() }, ...robots('User-agent: *\nAllow: /\n\nUser-agent: feed-rizomatico\nDisallow: /\n') });
+    await expect(collect()).rejects.toThrow(NO_FEED);
+    expect(urls(transport)).toEqual([PAGE, ROBOTS]);
   });
 });

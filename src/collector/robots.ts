@@ -87,10 +87,25 @@ export function robotsAllows(robotsTxt: string, path: string, agent: string): bo
   return best?.allow ?? true;
 }
 
+/** El nombre con el que la app se presenta en robots.txt y en la cabecera User-Agent. */
+export const ROBOTS_AGENT = 'feed-rizomatico';
+
+/** Lo que dice robots.txt de un origen, ya descargado: se evalúa una vez por ruta sin volver a pedirlo. */
+export type RobotsPolicy = { kind: 'rules'; text: string } | { kind: 'allow-all' } | { kind: 'deny' };
+
+export function robotsPolicyAllows(policy: RobotsPolicy, url: URL, agent: string): boolean {
+  if (policy.kind === 'rules') return robotsAllows(policy.text, url.pathname + url.search, agent);
+  return policy.kind === 'allow-all';
+}
+
 export async function checkRobots(transport: Transport, pageUrl: string | URL, agent: string): Promise<boolean> {
   const page = new URL(pageUrl);
+  return robotsPolicyAllows(await fetchRobots(transport, page, agent), page, agent);
+}
+
+export async function fetchRobots(transport: Transport, origin: string | URL, agent: string): Promise<RobotsPolicy> {
   const request: FetchRequestWithRedirect = {
-    ...feedRequest(new URL('/robots.txt', page).href),
+    ...feedRequest(new URL('/robots.txt', origin).href),
     maxBytes: MAX_BYTES,
     headers: { 'User-Agent': agent },
     redirect: 'manual',
@@ -114,8 +129,8 @@ export async function checkRobots(transport: Transport, pageUrl: string | URL, a
   // TODO(human): Si robots.txt responde 5xx, se agota el tiempo o falla la red, rechazar la lectura
   // respeta al sitio, pero deja la fuente sin actualizar durante una caída.
   // Permitir la lectura haría la fuente más robusta y podría leer una ruta prohibida.
-  if (!response || response.status >= 500) return false;
-  if (response.status >= 400) return true;
-  if (response.status < 200 || response.status >= 300 || response.body.byteLength > MAX_BYTES) return false;
-  return robotsAllows(decoder.decode(response.body), page.pathname + page.search, agent);
+  if (!response || response.status >= 500) return { kind: 'deny' };
+  if (response.status >= 400) return { kind: 'allow-all' };
+  if (response.status < 200 || response.status >= 300 || response.body.byteLength > MAX_BYTES) return { kind: 'deny' };
+  return { kind: 'rules', text: decoder.decode(response.body) };
 }
