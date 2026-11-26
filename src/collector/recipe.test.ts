@@ -187,3 +187,26 @@ describe('recolección con una receta', () => {
     expect(result).toMatchObject({ error: { code: 'parse', detail: expect.stringMatching(/recipe|receta/) } });
   });
 });
+
+describe('recetas ante páginas hostiles', () => {
+  it('una página con más de 20 000 elementos da un error visible sin aplicar la receta', async () => {
+    const { result, items } = await collect('<body>' + '<i></i>'.repeat(20_001) + '<article class="lectura"><h2><a href="/x">X</a></h2></article></body>');
+    expect(result?.error?.detail).toMatch(/demasiados elementos/);
+    expect(items).toEqual([]);
+  });
+
+  it('entradas anidadas de 2 MB no generan cientos de MB de texto', async () => {
+    const text = JSON.stringify({ ...recipe, entrada: 'div', campos: { titulo: '@title', enlace: 'a@href', resumen: '' } });
+    const relleno = 'x'.repeat(1_900_000);
+    const nested = '<div title="t"><a href="/a0">a</a>'.repeat(50) + relleno + '</div>'.repeat(50);
+    const start = performance.now();
+    const { items } = await collect(nested, { body: '' }, text.replace('"resumen":""', '"resumen":"p"'));
+    expect(performance.now() - start).toBeLessThan(3000);
+    expect(items.length).toBeGreaterThan(0);
+  });
+
+  it('un enlace a la red local no entra en el ítem', async () => {
+    const { items } = await collect('<article class="lectura"><h2><a href="http://192.168.1.1/admin">Router</a></h2></article><article class="lectura"><h2><a href="/ok">Bien</a></h2></article>');
+    expect(items.map((i) => i.url)).toEqual(['https://ejemplo.test/ok']);
+  });
+});

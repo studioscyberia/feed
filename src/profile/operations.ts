@@ -19,7 +19,8 @@ export { InvalidUrlError, normalizeFeedUrl } from '../collector/url-policy';
 
 export async function addSource(store: Store, url: string, now: IsoDateTime, title?: string): Promise<SourceNode> {
   const normalized = normalizeFeedUrl(url);
-  const existing = (await readSources(store)).find((s) => sameFeedAddress(s.url, normalized));
+  // Una receta sobre la misma página es otra fuente: se busca solo entre las que no son recetas.
+  const existing = (await readSources(store)).find((s) => s.connector !== pageRecipe.id && sameFeedAddress(s.url, normalized));
   if (existing) return existing;
   const source = newSource(newNodeId(), normalized, title, now);
   const stored = storedFrom(source);
@@ -158,11 +159,15 @@ export async function sourceStates(store: Store) {
     const raw = await store.read(`feed/state/${s.id.slice('urn:uuid:'.length)}.json`);
     let st: { lastError?: { detail: string }; lastOk?: IsoDateTime } = {};
     try {
-      if (raw) st = JSON.parse(new TextDecoder().decode(raw)) as typeof st;
+      const parsed: unknown = raw ? JSON.parse(new TextDecoder().decode(raw)) : null;
+      // `null`, un número o una lista también son JSON válido: solo un objeto es un estado.
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) st = parsed as typeof st;
     } catch {
       /* estado dañado: la fuente se muestra igual, sin fecha ni error */
     }
-    out.push({ source: s, ...(st.lastError ? { lastError: st.lastError.detail } : {}), ...(st.lastOk ? { lastOk: st.lastOk } : {}) });
+    const detail = typeof st.lastError?.detail === 'string' ? st.lastError.detail : undefined;
+    const lastOk = typeof st.lastOk === 'string' ? st.lastOk : undefined;
+    out.push({ source: s, ...(detail ? { lastError: detail } : {}), ...(lastOk ? { lastOk } : {}) });
   }
   return out;
 }

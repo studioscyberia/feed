@@ -38,6 +38,15 @@ describe('agregar una fuente por receta', () => {
     expect(await readSources(store)).toEqual([saved]);
   });
 
+  it('agregar como feed la página de una receta crea una fuente aparte, no devuelve la receta', async () => {
+    const store = new MemoryStore();
+    const recipeSource = await addRecipeSource(store, JSON.stringify(recipe), NOW);
+    const feed = await addSource(store, page, NOW);
+    expect(feed.id).not.toBe(recipeSource.id);
+    expect(feed.connector).toBe('feed-xml');
+    expect(await readSources(store)).toHaveLength(2);
+  });
+
   it('una receta inválida no crea nada', async () => {
     const store = new MemoryStore();
     await expect(addRecipeSource(store, JSON.stringify({ ...recipe, receta: 2 }), NOW)).rejects.toThrow(/receta.*1/);

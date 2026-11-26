@@ -12,7 +12,7 @@ interface Rule {
   allow: boolean;
 }
 
-interface Group {
+export interface Group {
   agents: string[];
   rules: Rule[];
 }
@@ -22,17 +22,23 @@ function groupsOf(robotsTxt: string): Group[] {
   let group: Group | undefined;
   let startedRules = false;
   for (const line of robotsTxt.split(/\r\n|\n|\r/)) {
-    const directive = /^\s*([^:\s]+)\s*:\s*(.*?)\s*$/.exec(line.split('#', 1)[0] ?? '');
-    if (!directive) continue;
-    const name = directive[1]!.toLowerCase();
-    const value = directive[2]!;
-    if (name === 'user-agent' && /^(?:[a-z_-]+|\*)$/i.test(value)) {
+    // Sin expresiones con retroceso: una línea hostil de 500 KB se recorre una sola vez.
+    const content = line.split('#', 1)[0] ?? '';
+    const colon = content.indexOf(':');
+    if (colon < 0) continue;
+    const name = content.slice(0, colon).trim().toLowerCase();
+    if (!name || /\s/.test(name)) continue;
+    const value = content.slice(colon + 1).trim();
+    if (name === 'user-agent') {
       if (!group || startedRules) {
         group = { agents: [], rules: [] };
         groups.push(group);
         startedRules = false;
       }
-      group.agents.push(value.toLowerCase());
+      // RFC 9309: cuenta el producto («Googlebot» en «Googlebot/2.1»). Uno inválido abre su grupo
+      // igual, sin agente que coincida, para que sus reglas no se peguen al grupo anterior.
+      const product = value.split(/[\s/]/, 1)[0] ?? '';
+      group.agents.push(/^(?:[a-z_-]+|\*)$/i.test(product) ? product.toLowerCase() : '');
     } else if (group && (name === 'allow' || name === 'disallow')) {
       startedRules = true;
       if (value.startsWith('/')) group.rules.push({ pattern: normalizePath(value), allow: name === 'allow' });
@@ -72,7 +78,10 @@ function matches(path: string, pattern: string): boolean {
 }
 
 export function robotsAllows(robotsTxt: string, path: string, agent: string): boolean {
-  const groups = groupsOf(robotsTxt);
+  return groupsAllow(groupsOf(robotsTxt), path, agent);
+}
+
+function groupsAllow(groups: Group[], path: string, agent: string): boolean {
   const product = agent.toLowerCase();
   const specific = groups.filter(({ agents }) => agents.includes(product));
   const selected = specific.length ? specific : groups.filter(({ agents }) => agents.includes('*'));
@@ -91,10 +100,10 @@ export function robotsAllows(robotsTxt: string, path: string, agent: string): bo
 export const ROBOTS_AGENT = 'feed-rizomatico';
 
 /** Lo que dice robots.txt de un origen, ya descargado: se evalúa una vez por ruta sin volver a pedirlo. */
-export type RobotsPolicy = { kind: 'rules'; text: string } | { kind: 'allow-all' } | { kind: 'deny' };
+export type RobotsPolicy = { kind: 'rules'; groups: Group[] } | { kind: 'allow-all' } | { kind: 'deny' };
 
 export function robotsPolicyAllows(policy: RobotsPolicy, url: URL, agent: string): boolean {
-  if (policy.kind === 'rules') return robotsAllows(policy.text, url.pathname + url.search, agent);
+  if (policy.kind === 'rules') return groupsAllow(policy.groups, url.pathname + url.search, agent);
   return policy.kind === 'allow-all';
 }
 
@@ -132,5 +141,6 @@ export async function fetchRobots(transport: Transport, origin: string | URL, ag
   if (!response || response.status >= 500) return { kind: 'deny' };
   if (response.status >= 400) return { kind: 'allow-all' };
   if (response.status < 200 || response.status >= 300 || response.body.byteLength > MAX_BYTES) return { kind: 'deny' };
-  return { kind: 'rules', text: decoder.decode(response.body) };
+  // Se analiza una vez; cada ruta candidata solo evalúa los grupos ya leídos.
+  return { kind: 'rules', groups: groupsOf(decoder.decode(response.body)) };
 }

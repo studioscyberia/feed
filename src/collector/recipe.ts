@@ -1,15 +1,19 @@
-import { parse, type HTMLElement } from 'node-html-parser';
+import { NodeType, parse, type HTMLElement, type Node, type TextNode } from 'node-html-parser';
 import { SCHEMA_VERSION, type Connector, type SedimentItem } from '../contracts';
 import { t } from '../app/i18n';
 import { absolute, checkHttpStatus, FeedParseError, feedRequest, imageRef, itemKey, publicFeedUrl } from './feed-common';
 import { checkRobots, ROBOTS_AGENT } from './robots';
-import { clip, htmlToText } from './text';
+import { clip, decodeEntities } from './text';
 import { TransportFailure, type FetchRequestWithRedirect } from './transport';
 import { normalizeFeedUrl } from './url-policy';
 
 const MAX_JSON_BYTES = 4 * 1024;
 const MAX_SELECTOR_LENGTH = 200;
 const MAX_ITEMS = 50;
+/** Más allá de esto un selector corriente («li + li») puede tardar minutos en el hilo de la interfaz. */
+const MAX_ELEMENTS = 20_000;
+const SKIPPED = /^(script|style|iframe|object|embed|template|noscript)$/i;
+const BLOCK = /^(p|div|br|li|h[1-6]|tr|td|th|section|article|header|footer|blockquote|pre|dd|dt)$/i;
 const RECIPE_KEYS = ['receta', 'pagina', 'titulo', 'entrada', 'campos'];
 const FIELD_KEYS = ['titulo', 'enlace', 'imagen', 'fecha', 'resumen'];
 const ATTRIBUTES = new Set(['href', 'src', 'datetime', 'title', 'alt', 'content', 'data-src']);
@@ -132,13 +136,50 @@ export function parseRecipe(text: string): Recipe {
   return recipe;
 }
 
-function fieldReader(field?: string): (entry: HTMLElement) => string {
+/**
+ * Texto visible de un elemento, sin serializar su HTML: recorre los nodos y para al juntar `max`
+ * caracteres. Con entradas anidadas, cada lectura cuesta lo que se usa y no el documento entero.
+ */
+function boundedText(root: HTMLElement, max: number): string {
+  const parts: string[] = [];
+  let length = 0;
+  const stack: Node[] = [root];
+  while (stack.length && length <= max) {
+    const node = stack.pop()!;
+    if (node.nodeType === NodeType.TEXT_NODE) {
+      // Un nodo de texto enorme se recorta antes de decodificarlo; el margen cubre una entidad cortada.
+      const text = decodeEntities((node as TextNode).rawText.slice(0, max - length + 16));
+      parts.push(text);
+      length += text.length;
+    } else if (node.nodeType === NodeType.ELEMENT_NODE) {
+      const element = node as HTMLElement;
+      if (element !== root && SKIPPED.test(element.rawTagName ?? '')) continue;
+      if (BLOCK.test(element.rawTagName ?? '')) stack.push({ nodeType: NodeType.TEXT_NODE, rawText: ' ' } as unknown as Node);
+      for (let i = element.childNodes.length - 1; i >= 0; i -= 1) stack.push(element.childNodes[i]!);
+    }
+  }
+  return parts.join('').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+function countElements(root: HTMLElement, limit: number): number {
+  let count = 0;
+  const stack: Node[] = [root];
+  while (stack.length && count <= limit) {
+    const node = stack.pop()!;
+    if (node.nodeType !== NodeType.ELEMENT_NODE) continue;
+    count += 1;
+    for (const child of node.childNodes) stack.push(child);
+  }
+  return count;
+}
+
+function fieldReader(field: string | undefined, maxChars: number): (entry: HTMLElement) => string {
   if (field === undefined) return () => '';
   const { selector, attribute } = fieldParts(field);
   return (entry) => {
     const node = selector ? entry.querySelector(selector) : entry;
-    if (!node || /^(script|style|iframe|object|embed|template)$/i.test(node.rawTagName)) return '';
-    return attribute === undefined ? htmlToText(node.innerHTML) : node.getAttribute(attribute)?.trim() ?? '';
+    if (!node || SKIPPED.test(node.rawTagName ?? '')) return '';
+    return attribute === undefined ? boundedText(node, maxChars) : node.getAttribute(attribute)?.trim() ?? '';
   };
 }
 
@@ -175,16 +216,22 @@ export const pageRecipe: Connector = {
       throw new TransportFailure({ code: 'too-large', url: page.href, message: t('feed.recipe.error.page-size') });
     }
 
-    const readTitle = fieldReader(receta.campos.titulo);
-    const readLink = fieldReader(receta.campos.enlace);
-    const readImage = fieldReader(receta.campos.imagen);
-    const readDate = fieldReader(receta.campos.fecha);
-    const readSummary = fieldReader(receta.campos.resumen);
+    const max = ctx.maxTextChars;
+    const readTitle = fieldReader(receta.campos.titulo, max);
+    const readLink = fieldReader(receta.campos.enlace, max);
+    const readImage = fieldReader(receta.campos.imagen, max);
+    const readDate = fieldReader(receta.campos.fecha, max);
+    const readSummary = fieldReader(receta.campos.resumen, max);
+    const doc = parse(decoder.decode(response.body));
+    if (countElements(doc, MAX_ELEMENTS) > MAX_ELEMENTS) {
+      throw new FeedParseError(t('feed.recipe.error.too-many-elements', { max: MAX_ELEMENTS.toLocaleString('es') }));
+    }
     const items = new Map<string, SedimentItem>();
-    for (const entry of parse(decoder.decode(response.body)).querySelectorAll(receta.entrada)) {
+    for (const entry of doc.querySelectorAll(receta.entrada)) {
       const href = readLink(entry);
+      // Solo enlaces públicos: el navegador del sistema abriría uno a la red local al pulsarlo.
       const url = href ? absolute(href, response.finalUrl) : undefined;
-      if (!url || items.has(url)) continue;
+      if (!url || !publicFeedUrl(url) || items.has(url)) continue;
       const title = readTitle(entry);
       if (!title) continue;
       const summary = readSummary(entry);

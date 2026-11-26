@@ -92,8 +92,8 @@ describe('quitar una fuente', () => {
     expect((await readSources(store)).map((s) => s.id)).toEqual([other.id]);
   });
 
-  it('un estado dañado no impide leer las fuentes', async () => {
-    await putFile(store, statePath(other.id), '{roto');
+  it.each(['{roto', 'null', '42', '"texto"', '[]', '{"lastError":"sin detalle"}'])('un estado dañado (%s) no impide leer las fuentes', async (raw) => {
+    await putFile(store, statePath(other.id), raw);
     expect((await sourceStates(store)).map((s) => s.source.id).sort()).toEqual([source.id, other.id].sort());
   });
 

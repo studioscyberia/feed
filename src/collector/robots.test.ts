@@ -105,3 +105,33 @@ describe('robots.txt', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+describe('robots.txt hostil o con agentes con versión', () => {
+  it('una línea de 400 000 espacios se analiza en tiempo lineal', () => {
+    const short = 'User-agent: *\nDisallow: /x' + ' '.repeat(40_000) + 'y\n';
+    const long = 'User-agent: *\nDisallow: /x' + ' '.repeat(400_000) + 'y\n';
+    const time = (text: string) => {
+      let best = Infinity;
+      for (let i = 0; i < 3; i += 1) {
+        const start = performance.now();
+        robotsAllows(text, '/a', 'feed-rizomatico');
+        best = Math.min(best, performance.now() - start);
+      }
+      return best;
+    };
+    const small = time(short);
+    const large = time(long);
+    expect(large).toBeLessThan(2000);
+    expect(large / Math.max(small, 1)).toBeLessThan(25);
+  });
+
+  it('un User-agent con versión abre su propio grupo y no hereda sus reglas al anterior', () => {
+    const text = 'User-agent: *\nDisallow: /a\n\nUser-agent: Googlebot/2.1\nDisallow: /\n';
+    expect(robotsAllows(text, '/b', 'feed-rizomatico')).toBe(true);
+    expect(robotsAllows(text, '/a', 'feed-rizomatico')).toBe(false);
+  });
+
+  it('reconoce nuestro agente aunque el sitio lo escriba con versión', () => {
+    expect(robotsAllows('User-agent: feed-rizomatico/1.0\nDisallow: /\n\nUser-agent: *\nAllow: /\n', '/x', 'feed-rizomatico')).toBe(false);
+  });
+});
