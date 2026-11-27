@@ -23,13 +23,11 @@ export class RecipeTimeoutError extends Error {
 }
 
 /**
- * Plazo para extraer una página de `htmlBytes` bytes (hasta 2 MB).
+ * Plazo para extraer una página. Decisión (2026-11-26): fijo en 5 s. Es predecible (una fuente
+ * hostil nunca hace esperar más) y sobra para lo legítimo: 100 KB se extraen en ~50 ms y el tope
+ * de 20 000 elementos frena antes las páginas enormes. Se recibe el tamaño por si se revisa.
  */
-export function recipeTimeoutMs(htmlBytes: number): number {
-  // TODO(human): decide si el plazo es fijo o crece con el tamaño de la página.
-  // Fijo (5 s) es predecible y corta igual a una página pequeña con un selector malo;
-  // proporcional da más margen a páginas grandes legítimas, pero alarga el peor caso.
-  void htmlBytes;
+export function recipeTimeoutMs(_htmlBytes: number): number {
   return 5000;
 }
 
