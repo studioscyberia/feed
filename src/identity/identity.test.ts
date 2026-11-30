@@ -103,7 +103,11 @@ describe('llavero', () => {
     const hex = [...seed].map((b) => b.toString(16).padStart(2, '0')).join('');
     expect(dump).not.toContain(hex);
     expect(dump).not.toContain(pass);
-    for (const w of seedToWords(seed).slice(0, 3)) expect(dump).not.toContain(w);
+    // La frase de recuperación completa y sus tres primeras palabras seguidas. Antes se buscaba cada palabra
+    // suelta, y una palabra corriente («forma», «age») aparece por azar en «format» o «age» del propio llavero.
+    const words = seedToWords(seed);
+    expect(dump).not.toContain(words.join(' '));
+    expect(dump).not.toContain(words.slice(0, 3).join(' '));
   });
 
   it('guarda secretos y facetas nuevas solo con la llave abierta', async () => {
