@@ -366,6 +366,55 @@ describe('recolector', () => {
     expect(t.requests).toHaveLength(0);
   });
 
+  describe('tope de tiempo de la corrida (D103)', () => {
+    const urls = ['https://uno.test/rss', 'https://dos.test/rss', 'https://tres.test/rss'];
+
+    /** Tres fuentes y un transporte lento: cada petición hace avanzar 40 s un reloj de mentira. */
+    async function slowSetup() {
+      const store = new MemoryStore();
+      for (const url of urls) {
+        const stored = storedFrom(newSource(newNodeId(), url, undefined, NOW));
+        await store.apply([{ op: 'put', path: stored.path, data: codec.serialize(stored) }]);
+      }
+      const inner = new FakeTransport(Object.fromEntries(urls.map((url) => [url, { body: RSS }])));
+      let time = 0;
+      const transport = {
+        kind: inner.kind,
+        available: () => inner.available(),
+        async fetch(req: Parameters<typeof inner.fetch>[0]) {
+          time += 40_000;
+          return inner.fetch(req);
+        },
+      };
+      return { store, inner, collector: makeCollector({ transport, clock: () => time }) };
+    }
+
+    it('no empieza fuentes nuevas cuando se acaba el tiempo y las informa como «budget»', async () => {
+      const { store, inner, collector } = await slowSetup();
+      const r = await collector.run(store, { now: NOW, budget });
+      expect(r.sources.filter((x) => x.skipped === 'budget')).toHaveLength(1);
+      expect(r.sources.filter((x) => !x.skipped && !x.error)).toHaveLength(2);
+      expect(inner.requests).toHaveLength(2);
+    });
+
+    it('la fuente que se quedó sin correr va primero la vez siguiente', async () => {
+      const { store, inner, collector } = await slowSetup();
+      const first = await collector.run(store, { now: NOW, budget });
+      const skipped = urls.find((url) => !inner.requests.some((req) => req.url === url))!;
+      expect(first.sources.find((x) => x.skipped === 'budget')).toBeDefined();
+      inner.requests.length = 0;
+      await collector.run(store, { now: '2026-11-15T13:00:00.000Z', budget });
+      expect(inner.requests[0]!.url).toBe(skipped);
+    });
+
+    it('con un tope holgado, todas las fuentes corren', async () => {
+      const { store, inner, collector } = await slowSetup();
+      const r = await collector.run(store, { now: NOW, budget: { ...budget, maxMs: 10 * 60_000 } });
+      expect(r.sources.some((x) => x.skipped)).toBe(false);
+      expect(inner.requests).toHaveLength(3);
+    });
+  });
+
   it('el sedimento caduca; lo más nuevo se queda', async () => {
     const { store } = await withSource('https://ejemplo.test/rss');
     const t = new FakeTransport({ 'https://ejemplo.test/rss': { body: RSS } });

@@ -128,8 +128,8 @@ export function makePageRecipe(run: RecipeRunner = defaultRecipeRunner): Connect
           maxTextChars: ctx.maxTextChars, source: source.id, now: ctx.now, transport: ctx.transport.kind,
         });
       } catch (error) {
-        if (error instanceof RecipeTimeoutError) throw new FeedParseError(t('feed.recipe.error.timeout', { seconds: Math.round(error.ms / 1000) }));
-        throw new FeedParseError(t('feed.recipe.error.worker', { detail: error instanceof Error ? error.message : String(error) }));
+        if (error instanceof RecipeTimeoutError) throw new FeedParseError(t('feed.recipe.error.timeout', { seconds: Math.round(error.ms / 1000) }), 'timeout');
+        throw new FeedParseError(t('feed.recipe.error.worker', { detail: error instanceof Error ? error.message : String(error) }), 'unavailable');
       }
       if (!result.ok && result.error === 'too-many-elements') {
         throw new FeedParseError(t('feed.recipe.error.too-many-elements', { max: MAX_ELEMENTS.toLocaleString('es') }));

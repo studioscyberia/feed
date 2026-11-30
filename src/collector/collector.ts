@@ -12,6 +12,7 @@ import { codec } from '../core/codec';
 import { uuidOf } from '../core/ids';
 import { listPaths, putFile, readText } from '../stores/memory';
 import { planBackfill } from './backfill';
+import { FeedParseError } from './feed-common';
 import { feedXml, type FeedCollectResult } from './feed-xml';
 import { pageRecipe } from './recipe';
 import { RequestBudgetFailure, TransportFailure } from './transport';
@@ -105,13 +106,20 @@ export function newSource(id: NodeId, url: string, title: string | undefined, no
   };
 }
 
-export function makeCollector(deps: { transport: Transport; connectors?: Connector[] }) {
+/**
+ * `clock` devuelve milisegundos y solo sirve para el tope de tiempo de la corrida (`budget.maxMs`);
+ * se inyecta para probarlo sin esperar de verdad. No tiene que ver con `now`, que es la fecha que
+ * se escribe en los archivos.
+ */
+export function makeCollector(deps: { transport: Transport; connectors?: Connector[]; clock?: () => number }) {
   const connectors = new Map((deps.connectors ?? [feedXml, wpJson, pageRecipe]).map((c) => [c.id, c]));
+  const clock = deps.clock ?? Date.now;
   return {
     async run(store: Store, opts: { now: IsoDateTime; budget: CollectorBudget; only?: NodeId[] }): Promise<FeedRunReport> {
       const report: FeedRunReport = { started: opts.now, finished: opts.now, sources: [], expired: 0 };
       const backfill: { entry: FeedSourceReport; items: SedimentItem[] }[] = [];
       let requests = 0;
+      const startedAt = clock();
       const transport: Transport = {
         kind: deps.transport.kind,
         available: () => deps.transport.available(),
@@ -123,7 +131,8 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
           return deps.transport.fetch(req);
         },
       };
-      for (const stored of await readStoredSources(store)) {
+      const queue = await oldestFirst(store, await readStoredSources(store));
+      for (const stored of queue) {
         const source = stored.node;
         if (opts.only && !opts.only.includes(source.id)) continue;
         if (source.paused) {
@@ -135,7 +144,9 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
           report.sources.push({ source: source.id, transport: null, newItems: 0, skipped: 'no-transport' });
           continue;
         }
-        if (requests >= opts.budget.maxRequests) {
+        // El tope de tiempo se mira antes de empezar cada fuente: no corta a la que ya está en marcha,
+        // así que la corrida puede pasarse lo que tarde una sola fuente (D103).
+        if (requests >= opts.budget.maxRequests || clock() - startedAt >= opts.budget.maxMs) {
           report.sources.push({ source: source.id, transport: null, newItems: 0, skipped: 'budget' });
           continue;
         }
@@ -213,6 +224,17 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
   } satisfies Collector;
 }
 
+/**
+ * Las fuentes que llevan más tiempo sin correr van primero (las que nunca corrieron, antes que
+ * todas). Si el tope de la corrida deja fuentes sin tocar, la próxima vez empiezan por ellas en vez
+ * de repetir siempre las primeras. A igual fecha se conserva el orden del almacén.
+ */
+async function oldestFirst<T extends Stored & { node: SourceNode }>(store: Store, sources: T[]): Promise<T[]> {
+  const lastRun = new Map<NodeId, string>();
+  for (const { node } of sources) lastRun.set(node.id, (await readState(store, node.id)).lastRun ?? '');
+  return [...sources].sort((a, b) => (lastRun.get(a.node.id)! < lastRun.get(b.node.id)! ? -1 : lastRun.get(a.node.id)! > lastRun.get(b.node.id)! ? 1 : 0));
+}
+
 async function applyBackfill(store: Store, candidates: { entry: FeedSourceReport; items: SedimentItem[] }[], now: IsoDateTime): Promise<void> {
   const writes: WriteOp[] = [];
   try {
@@ -248,6 +270,7 @@ async function planSedimentAppend(store: Store, source: NodeId, items: SedimentI
 
 function describeError(e: unknown, at: IsoDateTime): NonNullable<SourceState['lastError']> {
   if (e instanceof TransportFailure) return { at, code: e.error.code, detail: e.error.message };
+  if (e instanceof FeedParseError) return { at, code: e.code, detail: e.message };
   const code = (e as { code?: string }).code;
   const message = e instanceof Error ? e.message : 'Error desconocido';
   return { at, code: code === 'http' ? 'http' : 'parse', detail: message };

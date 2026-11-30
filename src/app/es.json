@@ -142,6 +142,7 @@
   "feed.refresh": "Actualizar todas",
   "feed.refresh.busy": "Actualizando…",
   "feed.refresh.done": "Actualizado: {count} entradas nuevas.",
+  "feed.refresh.cut": "Fuentes que quedaron sin actualizar por el tope de la corrida: {count}. Pulsa «Actualizar todas» otra vez para seguir.",
   "feed.mode.label": "Vista del feed",
   "feed.mode.list": "Lista",
   "feed.mode.edition": "Edición",

@@ -9,6 +9,8 @@ import { extractRecipe, type ExtractInput, type ExtractOutput } from './recipe-e
 export interface WorkerLike {
   onmessage: ((event: { data: ExtractOutput }) => void) | null;
   onerror: ((event: { message?: string }) => void) | null;
+  /** El navegador no pudo leer la respuesta del hilo (por ejemplo, un dato que no se puede copiar). */
+  onmessageerror: ((event: unknown) => void) | null;
   postMessage(message: ExtractInput): void;
   terminate(): void;
 }
@@ -45,6 +47,8 @@ export function runInWorker(createWorker: () => WorkerLike, input: ExtractInput,
     const timer = setTimeout(() => finish(() => reject(new RecipeTimeoutError(ms))), ms);
     worker.onmessage = (event) => finish(() => resolve(event.data));
     worker.onerror = (event) => finish(() => reject(new Error(event.message || 'El hilo de la receta falló.')));
+    // Sin esto, una respuesta ilegible dejaba esperando hasta que vencía el plazo y se contaba como tiempo agotado.
+    worker.onmessageerror = () => finish(() => reject(new Error('El hilo de la receta devolvió una respuesta que no se pudo leer.')));
     worker.postMessage(input);
   });
 }
