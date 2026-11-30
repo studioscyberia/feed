@@ -2,6 +2,8 @@
   "app.name": "Feed",
   "app.skip": "Saltar al contenido",
   "app.autosave.local": "Tus fuentes se guardan solas en este equipo.",
+  "app.autosave.browser": "Tus fuentes se guardan solas en este navegador. Si borras los datos del sitio, se pierden: guarda una copia de vez en cuando.",
+  "app.autosave.other-tab": "Este feed ya está abierto en otra pestaña, que es la que guarda. Esta ventana no guarda nada.",
   "app.autosave.volatile": "Esta ventana no guarda nada: al cerrarla se pierden tus fuentes.",
   "app.autosave.failed": "No se pudo guardar el perfil. Motivo: {detail}",
   "app.autosave.unavailable": "El guardado automático no está disponible en esta ventana. Motivo: {detail}",

@@ -39,7 +39,7 @@
       <strong class="brand">{t('app.name')}</strong>
       {#if app.session}
         <p class="hint" role="status">
-          {app.persistent ? t('app.autosave.local') : t('app.autosave.volatile')}
+          {app.persistent ? t(inTauri ? 'app.autosave.local' : 'app.autosave.browser') : t('app.autosave.volatile')}
         </p>
       {/if}
     </header>
