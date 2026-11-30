@@ -1,6 +1,6 @@
 # Decisiones
 
-Única fuente del estado de cada decisión. Los estados se definen en `README.md`. Las decisiones D01–D57 salen de las sesiones de diseño del 13 de octubre al 11 de noviembre de 2026. Las decisiones D58–D83 salen de la evaluación de Fable (`evaluacion.md`, `propuestas.md`) y de las rondas de preguntas del 11 de noviembre de 2026. Las decisiones D84–D101 salen de la consolidación (`consolidacion.md`) y de las rondas del 12 de noviembre de 2026.
+Única fuente del estado de cada decisión. Los estados se definen en `README.md`. Las decisiones D01–D57 salen de las sesiones de diseño del 13 de octubre al 11 de noviembre de 2026. Las decisiones D58–D83 salen de la evaluación de Fable (`evaluacion.md`, `propuestas.md`) y de las rondas de preguntas del 11 de noviembre de 2026. Las decisiones D84–D101 salen de la consolidación (`consolidacion.md`) y de las rondas del 12 de noviembre de 2026. La decisión D102 sale de la construcción.
 
 Cuando una decisión posterior precisa una anterior, la anterior lo dice con "→ D__". Vale la más reciente.
 
@@ -182,6 +182,14 @@ Salen de `consolidacion.md` (puntos C01–C15, propuestas Q01–Q20) y de las re
 | D100 | **Puentes documentados.** No se construyen: se explica cómo un servicio externo permite seguir un mundo desde el fediverso o Bluesky, porque el mundo ya publica un feed (Q11). | Decidido |
 | D101 | **Aplazado a la versión 1.1:** la IA dentro de la app (adaptadores, cartógrafa y bandeja de sugerencias) y la pantalla de plugins. En la 1.0 la persona usa su IA fuera de la app, con el kit. D47, D48 y D49 siguen vigentes para cuando lleguen. | Decidido |
 
+## Decisiones de la construcción
+
+Decisiones del usuario tomadas mientras se construye, fuera de las rondas de diseño. Las elecciones del constructor que no son del usuario van en `decisiones-provisionales.md`.
+
+| ID | Decisión | Estado |
+|---|---|---|
+| D102 | **Plazo fijo de 5 s para extraer una receta.** La extracción de una página sin feed corre en un hilo aparte (un Web Worker) y se corta a los 5 s, sea cual sea el tamaño de la página. El reloj cuenta desde antes de que arranque el hilo. Si vence, esa fuente muestra un error y las demás siguen. Código: `src/collector/recipe-runner.ts`. | Decidido |
+
 ## Abiertos: hechos por verificar y elecciones técnicas
 
 | ID | Tema | Qué falta |
@@ -328,4 +336,10 @@ Cada decisión nueva o modificada se anota aquí, con el paso 5 del método de `
 ### 2026-11-12: consolidación, ronda 3
 - Decisión (D101): la IA dentro de la app y la pantalla de plugins pasan a la versión 1.1.
   - Líneas: 2 (se avanza quitando). Pruebas: tres cuerpos (contra el canceroso: el plan había crecido a 105 tareas). Peligro que vigila: Abolición (quitar lo distintivo: la cartógrafa sigue en el diseño, y el kit cubre la 1.0).
+- Estado: Decidido.
+
+### 2026-11-26: plazo fijo para extraer recetas (anotada el 2026-11-30)
+- Decisión (D102): la extracción de una receta corre en un hilo aparte y se corta a los 5 s, fijo. Es predecible: una fuente hostil nunca hace esperar más, y lo legítimo sobra (100 KB se extraen en unos 50 ms). La decisión constaba solo en el comentario de `src/collector/recipe-runner.ts` y en el commit `3f7484c`; aquí se registra.
+  - Líneas: 1 (se conectan páginas que no ofrecen feed) y 3 (si una fuente se cuelga, se corta y las demás siguen). Pruebas: tres cuerpos (lleno: acota el peor caso sin desmontar la extracción); dos preguntas (medido en un PC con Node, no en teléfonos: 100 KB tardan 10–26 ms y el peor caso probado, 19 000 `li` con el selector `li + li`, 1,2–1,4 s); abre o cierra (abre: sin extracción, las páginas sin feed quedarían fuera); cuatro desvíos (es una regla fija que puede bloquear una página legítima muy lenta, y por eso el fallo se muestra con su motivo en vez de tragarse). Peligro que vigila: ninguno directo.
+  - Pendiente: no hay tope global para toda la actualización (`maxMs` se pasa al recolector, pero este no lo lee), así que N recetas lentas suman hasta N × 5 s. Tampoco se ha medido en teléfonos ni en Android.
 - Estado: Decidido.
