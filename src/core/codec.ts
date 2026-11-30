@@ -15,7 +15,7 @@ const BASE_KEYS = ['@context', 'schema', 'id', 'type', 'created', 'updated', 'au
 const KEYS_BY_TYPE: Record<NodeType, string[]> = {
   Fragment: ['kind', 'title', 'body', 'url', 'media', 'aspects'],
   Quote: ['target', 'excerpt', 'attribution', 'body'],
-  Entity: ['kind', 'name', 'sameAs', 'body'],
+  Entity: ['kind', 'name', 'sameAs', 'body', 'creator', 'medium'],
   Facet: ['did', 'name', 'body'],
   Link: ['from', 'to', 'rel', 'label', 'context', 'status'],
   Map: ['kind', 'title', 'members', 'body'],
@@ -26,6 +26,7 @@ const KEYS_BY_TYPE: Record<NodeType, string[]> = {
   Edition: ['recipe', 'seed', 'blocks', 'title', 'body'],
   DesignChange: ['before', 'after', 'note', 'by'],
   Suggestion: [],
+  Offer: ['kind', 'title', 'body', 'media', 'price', 'contact'],
 };
 
 export class CodecError extends Error {}

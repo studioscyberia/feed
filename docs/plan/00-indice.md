@@ -16,6 +16,7 @@ Cómo se construye el sistema con varios agentes de Opus 5.5 en paralelo. Lo esc
 | M3 · Mundo | `04-m3-mundo.md` | Mundo desde una marca, caja aislada, bitácora, publicar, IA que propone, red cero | 17 |
 | M4 · Exploración y cierre | `05-m4-exploracion.md` | Deriva, mapa, bola de nieve, convergencias, plugins con permisos; versión 1.0 | 11 |
 | **Consolidación** | `09-consolidacion.md` | Veinte tareas nuevas, cambios a fichas existentes, etapas de lanzamiento y lo aplazado a la 1.1. **Manda sobre los archivos de fase** | +20, −5 |
+| **Giro del territorio** | `10-territorio.md` | El mundo se hace fuera y se conecta (D102 a D111): quince fichas en cuatro cortes verticales, el prototipo PT1 y seis encargos de arranque. **Manda sobre los archivos de fase y sobre `09-consolidacion.md`** | +15; retoma 10 y saca 3 |
 | Prototipos | `06-prototipos.md` | Respuestas a las propuestas "explorar" | 16 |
 | Fase de red | `07-fase-de-red.md` | Planificada hasta sus prototipos y sus criterios de decisión | — |
 | Lo posterior | `08-posterior.md` | Enumerado, con la condición para planificar cada punto | — |
@@ -50,6 +51,9 @@ Se revisa al cerrar cada hito (D67). Si algo de esta lista empieza a colarse, se
 - No trae IA dentro de la app ni pantalla de plugins: llegan en la 1.1 (D101). La persona usa su IA fuera, con el kit.
 - No tiene posadas que reciban solas, ni mundos colectivos, ni editor visual del mundo.
 - No guarda nada de nadie en ninguna puerta (D85).
+- No tiene constructor ni editor del mundo: el mundo se hace fuera de la app (D102).
+- No tiene carrito, pagos ni datos de compradores (D108).
+- El código del mundo no hace peticiones a la red (D105).
 
 ## Grafo de dependencias
 
