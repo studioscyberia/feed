@@ -67,6 +67,19 @@ De `../consolidacion.md`, sección 6, y del ADR 0026. Aparecen porque el proyect
 | 26 | **Correlación de facetas.** Dos facetas publicadas con la misma plantilla, a la misma hora o en el mismo hosting | T4, T8 | A5 | Recorrido de privacidad antes de M3 (M2-SG3). La app avisa, al publicar una segunda faceta, de lo que la delata | Las facetas separan contextos; no dan anonimato |
 | 27 | **Kit falso.** Un texto que se hace pasar por el kit y pide a la persona su frase o datos privados | T1 | A1, A3 | El kit verdadero dice que ninguna IA necesita la frase. La llave nace en la puerta, después de la revisión de entrada | Ingeniería social fuera del alcance de la app |
 
+## Amenazas añadidas con el giro del territorio
+
+Del 16 de noviembre de 2026 (`../territorio.md`, ADR 0027). Aparecen porque el mundo ya no nace en la app: lo escribe una IA o un tercero, trae fotos de la persona y puede mostrar ofertas.
+
+| # | Amenaza | Actor | Activo | Mitigación | Riesgo que queda |
+|---|---|---|---|---|---|
+| 28 | **Un mundo que llama a casa.** El código pide imágenes o medios a un servidor ajeno: quien lo abre revela su dirección y la hora, y el mundo puede cambiar después de la revisión | T2 | A7 | La revisión de entrada lista toda referencia externa sin ejecutar nada (`external-reference`). Mientras un mundo no se ha aceptado, la caja aislada no carga nada remoto, ni siquiera imágenes. Después solo admite imágenes y medios por `https` (ADR 0011) | Un mundo aceptado que muestra una imagen remota expone la dirección de quien lo visita, como cualquier página |
+| 29 | **Una foto que delata.** Los metadatos de una imagen llevan ubicación, fecha y aparato | — | A3 | Las imágenes se vuelven a codificar al entrar; a la carpeta pública solo llegan esas copias (D107). El publicador bloquea una imagen pública sin copia reducida (`media-not-reduced`) | Lo que se ve en la foto. Es criterio de la persona |
+| 30 | **Lo que la persona le cuenta a su IA.** Para hacer su mundo le entrega datos privados que quedan en un proveedor | T4 | A3 | El kit pide solo lo que se va a mostrar y dice que lo privado se añade después, en la app. Nunca pide la frase ni la llave | Lo ya contado queda bajo los términos de ese proveedor |
+| 31 | **Un mundo que imita a la app.** El código dibuja una pantalla que pide la frase o las 24 palabras | T2 | A1 | La caja no envía formularios ni tiene red: no puede sacar lo escrito. La app nunca pide la frase dentro del área del mundo, y esa área lleva un marco que dice que es contenido traído | Que el mundo convenza a la persona de enviarla por otro canal |
+| 32 | **Una oferta que engaña.** Un mundo muestra servicios o productos haciéndose pasar por otro, o un enlace de contacto lleva a un sitio falso | T8 | A5 | El feed muestra una oferta como contenido de esa dirección y de esa llave, nunca como botón de compra. Los enlaces se abren fuera, con el servidor a la vista. No hay pagos dentro (D108) | La app no comprueba quién es nadie. Es criterio de quien trata |
+| 33 | **Un mundo que agota el equipo.** Un bucle sin fin o un cálculo pesado dentro de la caja | T2 | A6 | El mundo traído no corre hasta que la persona lo pide; se puede detener y descartar el marco. Límites de tamaño en la revisión | El navegador puede quedarse lento hasta detenerlo |
+
 ### Cómo se mantiene este modelo
 
 Con el método del ADR 0026: recorrido por elemento en cada verificación de hito, recorrido de privacidad antes de M3, una línea de abuso en cada ficha, pruebas con entradas hostiles y una revisión externa antes de la beta pública. El modelo dibujado vive en `docs/seguridad/`.

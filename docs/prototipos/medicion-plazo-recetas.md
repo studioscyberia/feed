@@ -1,6 +1,6 @@
 # Medir el plazo de las recetas en un teléfono
 
-D102 fijó en 5 s el plazo para extraer una receta, pero lo midió en un PC. Esta guía deja **cómo** medir en un teléfono y **qué hacer con el resultado**. La medición en el teléfono la haces tú: aquí no hay ninguno.
+D112 fijó en 5 s el plazo para extraer una receta, pero lo midió en un PC. Esta guía deja **cómo** medir en un teléfono y **qué hacer con el resultado**. La medición en el teléfono la haces tú: aquí no hay ninguno.
 
 ## Qué se mide
 
@@ -34,14 +34,14 @@ Lectura: lo normal sobra por dos órdenes de magnitud. El único caso que se ace
 2. Clona el repositorio, entra en la rama y ejecuta `corepack enable && pnpm install`. No he probado que todas las dependencias de construcción instalen en Android; si falla `pnpm install`, usa la vía B.
 3. Ejecuta el comando de arriba y copia la tabla.
 
-**Vía B: dentro de la app.** Prueba la app Android de Tauri con una receta sobre una página con listas muy largas. Si el plazo se agota, la fuente muestra «La receta tardó más de 5 s…», con el código `timeout` (ver D103). Sirve para comprobar el caso real, no para medir con precisión.
+**Vía B: dentro de la app.** Prueba la app Android de Tauri con una receta sobre una página con listas muy largas. Si el plazo se agota, la fuente muestra «La receta tardó más de 5 s…», con el código `timeout` (ver D113). Sirve para comprobar el caso real, no para medir con precisión.
 
 ## Qué decidir con el resultado
 
 Mira la holgura del peor caso en el teléfono:
 
-- **Más de 3×:** el plazo fijo de 5 s se queda. Anota las cifras en el registro de D102 y cierra el pendiente.
+- **Más de 3×:** el plazo fijo de 5 s se queda. Anota las cifras en el registro de D112 y cierra el pendiente.
 - **Entre 1× y 3×:** el peor caso ya roza el plazo. Opciones: subir el plazo (una receta legítima lenta deja de fallar, y una fuente hostil hace esperar más) o bajar `MAX_ELEMENTS` (se rechazan antes las páginas enormes). Es una decisión tuya: se registra como una D nueva.
-- **Menos de 1×:** el peor caso falla en ese teléfono. Es la señal para revisar D102 antes de publicar la app para Android.
+- **Menos de 1×:** el peor caso falla en ese teléfono. Es la señal para revisar D112 antes de publicar la app para Android.
 
 Cualquiera de las tres se anota en `decisiones.md` con las cifras y el aparato (modelo y versión de Android).

@@ -1,5 +1,5 @@
 /**
- * Medición del plazo de las recetas (D102, D103). No es una prueba: no comprueba nada, solo mide
+ * Medición del plazo de las recetas (D112, D113). No es una prueba: no comprueba nada, solo mide
  * cuánto tarda `extractRecipe` con páginas de ejemplo y lo imprime. Está apagada salvo que se pida:
  *
  *   MEDIR_RECETAS=1 pnpm exec vitest run src/collector/recipe-medicion.test.ts

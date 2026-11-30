@@ -10,6 +10,7 @@ Fuente de verdad del diseño. Sirve a la vez al usuario, a Fable (que planifica)
 4. `evaluacion.md`: la revisión adversarial del diseño original. Dice por qué existen las decisiones D58 a D83. Se consulta; no se actualiza.
 5. `propuestas.md`: las alternativas que se evaluaron, con su veredicto. Las aprobadas ya están en `decisiones.md`; las de "explorar" son prototipos del plan.
 6. `consolidacion.md`: la segunda revisión, al pasar el proyecto a ser para todo el mundo. Trae la **composición** (los diez elementos de un ritornelo), la comparación de herramientas, el método de seguridad y las decisiones D84 a D101.
+   - `territorio.md`: el giro del 16 de noviembre de 2026. El territorio se hace fuera de la app y se conecta; trae las decisiones D102 a D105 y las propuestas aún sin decidir. **Manda sobre lo que `vision.md` y `consolidacion.md` dicen del constructor del mundo.**
 7. `arquitectura/`: la arquitectura del sistema completo. Empieza por su `README.md`.
    - `01-contexto-y-componentes.md`, `02-flujos.md`, `03-amenazas.md`, `04-evolucion.md`.
    - `contratos/`: los contratos como tipos TypeScript. Cuando la tarea M0-C2 termine, vivirán en `packages/contracts/`.
@@ -18,6 +19,7 @@ Fuente de verdad del diseño. Sirve a la vez al usuario, a Fable (que planifica)
 9. `plan/`: el plan de construcción con varios agentes. Empieza por `00-indice.md`.
    - Un archivo por fase, con sus fichas de tarea.
    - `09-consolidacion.md`: las tareas añadidas y los cambios. Manda sobre los archivos de fase.
+   - `10-territorio.md`: el plan del giro del territorio, con sus fichas y sus encargos de arranque. Manda sobre los archivos de fase y sobre `09-consolidacion.md`.
    - `estado.md` y `estado/`: dónde va el trabajo.
    - `acuerdos/`: cambios acordados entre tareas.
 10. `referencias/`: material de origen. Se consulta; no se obedece.

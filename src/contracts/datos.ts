@@ -129,7 +129,9 @@ export type NodeType =
   | 'Recipe'
   | 'Edition'
   | 'DesignChange'
-  | 'Suggestion';
+  | 'Suggestion'
+  /** Un servicio o un producto que la persona muestra (D106, D108). */
+  | 'Offer';
 
 export interface NodeBase<T extends NodeType = NodeType> {
   /** Nombre del vocabulario local. Nunca una URL que haya que descargar (ADR 0004). */
@@ -176,8 +178,15 @@ export interface MediaRef {
   mediaType: string;
   alt?: string;
   hash?: Sha256;
-  /** `true` si la copia es de una obra ajena: no sale a lo público (D45). */
+  /**
+   * `true` si la copia es de una obra ajena: no sale a lo público (D45). Lo declara la persona
+   * al traer el medio; la app no lo adivina (D107).
+   */
   thirdParty?: boolean;
+  /** Tamaño del archivo local. Sirve para avisar del límite de los hostings gratuitos (D107). */
+  bytes?: number;
+  /** `true` si es la copia reducida y sin metadatos. Solo estas llegan a la carpeta pública (D107). */
+  reduced?: boolean;
 }
 
 /** Aspecto sobre el que la persona puede decir "más / menos" (D33). */
@@ -199,11 +208,46 @@ export interface QuoteNode extends NodeBase<'Quote'> {
   body?: string;
 }
 
+/** De qué clase es una obra. Lista abierta: un valor que el programa no conoce se conserva. */
+export type WorkMedium = 'book' | 'music' | 'film' | 'series' | 'game' | 'artwork' | (string & {});
+
+/**
+ * Una cosa del mundo con nombre. La clase `work` es la materia de la biblioteca y de los gustos
+ * (D106): un libro, un disco, una película. Lo que la persona opina de ella es un `Link`
+ * («lo leí», «lo recomiendo») o un `Quote`, no un campo de la obra.
+ */
 export interface EntityNode extends NodeBase<'Entity'> {
   kind: 'concept' | 'place' | 'work' | 'event' | 'person' | 'collective';
   name: string;
   sameAs?: Iri[];
   body?: string;
+  /** Solo para `work`: quién la hizo, como texto libre. */
+  creator?: string;
+  /** Solo para `work`. */
+  medium?: WorkMedium;
+}
+
+/**
+ * TODO(human): cómo se contacta a quien ofrece algo. Es lo único que une mirar con tratar:
+ * la app no procesa pedidos ni pagos (D108). Esta versión provisional solo admite una dirección
+ * web. Decide qué canales caben (¿correo?, ¿mensajería?, ¿un enlace de pago de la persona?) y
+ * qué texto ve quien visita. Todo lo que pongas aquí es público.
+ */
+export type OfferContact = { kind: 'url'; url: string; label?: string };
+
+/**
+ * Un servicio o un producto que la persona muestra (D106, D108). No es un artículo de tienda:
+ * no hay existencias, carrito ni pago. El trato ocurre fuera, por `contact`.
+ */
+export interface OfferNode extends NodeBase<'Offer'> {
+  kind: 'service' | 'product';
+  title: string;
+  /** Descripción en Markdown. */
+  body?: string;
+  media?: MediaRef[];
+  /** Texto libre: «desde 80.000 COP», «a convenir», «trueque». La app no lo interpreta ni lo suma. */
+  price?: string;
+  contact: OfferContact[];
 }
 
 /** Una identidad pública de la persona (D25). */
@@ -229,9 +273,13 @@ export interface LinkNode extends NodeBase<'Link'> {
   status: LinkStatus;
 }
 
-/** Selección de nodos y enlaces. Una traza es un mapa generado al recorrer. */
+/**
+ * Selección de nodos y enlaces. Una traza es un mapa generado al recorrer. Una colección es una
+ * selección ordenada que la persona muestra junta: galería, biblioteca, portafolio, catálogo (D106).
+ * El orden de `members` es el orden en que se muestra y se lee.
+ */
 export interface MapNode extends NodeBase<'Map'> {
-  kind: 'map' | 'trace';
+  kind: 'map' | 'trace' | 'collection';
   title: string;
   members: Ref[];
   body?: string;
@@ -271,7 +319,8 @@ export type CoreNode =
   | MapNode
   | InterestNode
   | MakeNode
-  | DesignChangeNode;
+  | DesignChangeNode
+  | OfferNode;
 
 // ───────────────────────── Archivo en disco ─────────────────────────
 

@@ -17,6 +17,7 @@ Orden sugerido: de lo que más te enseña del proyecto a lo menos.
 | 9 | `src/identity/keyring.ts` · `passphraseStrength` | La estimación de fuerza de la frase y el umbral del aviso. | Largo y variedad de caracteres, de 0 a 4; avisa por debajo de 2 (no bloquea). |
 | 10 | `src/stores/bundle.ts` · `entersBundle` | El filtro de qué rutas entran en la maleta. | Todo menos `.rz/`, la cabecera y archivos ocultos del sistema. |
 | 11 | `src/stores/bundle.ts` · `DEFAULT_LIMITS` | Los tres límites de la revisión de entrada. | 20 000 archivos, 200 MB en total, 50 MB por archivo. |
+| 13 | `src/contracts/datos.ts` · `OfferContact` | Cómo se contacta a quien ofrece un servicio o un producto. Es lo único que une mirar con tratar (D108), y todo lo que lleve es público. | Solo una dirección web con un texto opcional. ¿Caben el correo, la mensajería, un enlace de pago de la persona? |
 | 12 | `src/contracts/perfil.ts` · `LAYOUT` | Los nombres de las carpetas del perfil (ya existía como `TODO(human)` del diseño). | En inglés, como pediste. Cambiarlos tras M0 exige migración. |
 | 13 | `src/collector/feed-xml.ts` · `pickDiscoveredFeed` | Qué feed seguir cuando una página anuncia varios. | Elige el primero en el orden del documento. Puedes probar preferencias por formato o por título. |
 | 14 | `src/app/autosave.ts` · `onCorruptProfile` | Cómo recuperar el arranque si el perfil local no se puede abrir. | Renombra la maleta con la fecha, avisa y abre un feed vacío. La copia original queda disponible. |

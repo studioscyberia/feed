@@ -366,7 +366,7 @@ describe('recolector', () => {
     expect(t.requests).toHaveLength(0);
   });
 
-  describe('tope de tiempo de la corrida (D103)', () => {
+  describe('tope de tiempo de la corrida (D113)', () => {
     const urls = ['https://uno.test/rss', 'https://dos.test/rss', 'https://tres.test/rss'];
 
     /** Tres fuentes y un transporte lento: cada petición hace avanzar 40 s un reloj de mentira. */

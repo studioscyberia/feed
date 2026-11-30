@@ -222,7 +222,7 @@ describe('receta con tiempo límite', () => {
     expect(await readSediment(store)).toEqual([]);
   });
 
-  // El plazo agotado, «sin entradas» y el fallo del hilo son tres cosas distintas: cada una guarda su código (D103).
+  // El plazo agotado, «sin entradas» y el fallo del hilo son tres cosas distintas: cada una guarda su código (D113).
   it.each([
     ['el plazo agotado', () => Promise.reject(new RecipeTimeoutError(5000)), 'timeout'],
     ['el fallo del hilo', () => Promise.reject(new Error('se rompió')), 'unavailable'],

@@ -145,7 +145,7 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
           continue;
         }
         // El tope de tiempo se mira antes de empezar cada fuente: no corta a la que ya está en marcha,
-        // así que la corrida puede pasarse lo que tarde una sola fuente (D103).
+        // así que la corrida puede pasarse lo que tarde una sola fuente (D113).
         if (requests >= opts.budget.maxRequests || clock() - startedAt >= opts.budget.maxMs) {
           report.sources.push({ source: source.id, transport: null, newItems: 0, skipped: 'budget' });
           continue;
