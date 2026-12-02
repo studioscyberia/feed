@@ -13,7 +13,8 @@ import { uuidOf } from '../core/ids';
 import { listPaths, putFile, readText } from '../stores/memory';
 import { planBackfill } from './backfill';
 import { FeedParseError } from './feed-common';
-import { feedXml, type FeedCollectResult } from './feed-xml';
+import { type FeedCollectResult } from './feed-xml';
+import { feedOrPage, pageAuto } from './page-auto';
 import { pageRecipe } from './recipe';
 import { RequestBudgetFailure, TransportFailure } from './transport';
 import { wpJson } from './wp-json';
@@ -112,7 +113,7 @@ export function newSource(id: NodeId, url: string, title: string | undefined, no
  * se escribe en los archivos.
  */
 export function makeCollector(deps: { transport: Transport; connectors?: Connector[]; clock?: () => number }) {
-  const connectors = new Map((deps.connectors ?? [feedXml, wpJson, pageRecipe]).map((c) => [c.id, c]));
+  const connectors = new Map((deps.connectors ?? [feedOrPage, wpJson, pageRecipe, pageAuto]).map((c) => [c.id, c]));
   const clock = deps.clock ?? Date.now;
   return {
     async run(store: Store, opts: { now: IsoDateTime; budget: CollectorBudget; only?: NodeId[] }): Promise<FeedRunReport> {
@@ -156,6 +157,7 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
           const result = (await connector.collect(source, ctx)) as FeedCollectResult;
           const url = result.discoveredUrl ?? source.url;
           const nextConnector = result.discoveredConnector ?? source.connector;
+          const nextKind = result.discoveredKind ?? source.kind;
           const destinationChanged = url !== source.url || nextConnector !== source.connector;
           const retryAfter = result.wpContentRetryAfter;
           const previousRetry = source.params?.wpContentRetryAfter;
@@ -192,6 +194,7 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
               ...source,
               url,
               connector: nextConnector,
+              kind: nextKind,
               updated: opts.now,
               ...(title ? { title } : {}),
               ...(title || retryChanged ? { params } : {}),

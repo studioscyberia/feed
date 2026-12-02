@@ -21,7 +21,7 @@ Para desarrollar con recarga en vivo: `pnpm dev`.
 ## El recorrido
 
 1. **Crear mi mundo**: elige un color, una frase y anota las 24 palabras de rescate.
-2. **Mi edición** → agrega la dirección de un feed RSS o Atom (o usa «Probar con una fuente de ejemplo», que no necesita internet). Cada entrada dice por qué aparece.
+2. **Mi edición** → agrega la dirección de un sitio o de su feed RSS o Atom (o usa «Probar con una fuente de ejemplo», que no necesita internet). Si el sitio no tiene feed, la app lee la propia página: sus datos estructurados o su listado de entradas. Cada entrada dice por qué aparece.
 3. **Retener** lo que quieras conservar: pasa a «Lo que retuve» y ya no caduca.
 4. **Guardar maleta** (o **Cerrar** → *Guardar y cerrar*): se descarga un archivo `.mundo`. **Tu perfil vive solo en la pestaña hasta que lo guardes.**
 5. **Abrir mi maleta** con ese archivo. Entras sin tu llave: puedes leer y retener.

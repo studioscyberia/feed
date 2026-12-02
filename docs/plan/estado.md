@@ -4,6 +4,20 @@ Dónde va el trabajo de `../prompt-plan-fable.md` y qué sigue. Las notas de cad
 
 Última actualización: 2026-11-16.
 
+## Lectura de páginas sin feed (1 de diciembre de 2026): construida, sin probar en sitios reales
+
+Encargo del usuario: pasarle un sitio a la app y que traiga su contenido, hasta la capa 3 (feeds nativos, datos estructurados, lectura genérica). Decisiones D115 y D116, `arquitectura/adr/0028-lectura-de-paginas-sin-feed.md`. Código: `src/collector/page-*.ts`.
+
+| Pieza | Estado |
+|---|---|
+| Capa 1: feeds anunciados, API de WordPress, rutas típicas | Ya estaba; ahora también corre en la versión web (D116) |
+| Capa 2: JSON-LD, microdatos, Open Graph | Hecha |
+| Capa 3: listados y artículo suelto | Hecha |
+| Enganche con el recolector, descarga y hilo comunes con las recetas | Hecho |
+| Aviso en la pantalla («Sin feed: la app lee la propia página») | Hecho |
+| Prueba en sitios reales | **No**: el entorno no tenía internet |
+| Pieza tuya | `pickLayer` (`docs/aprendizaje/pendientes.md`, 22) |
+
 ## Giro del territorio (16 de noviembre de 2026): diseño terminado, sin construir
 
 Encargo: `../prompt-fable-territorio.md`. El usuario lo cambió en la primera ronda: el territorio se hace **fuera** de la app, con la IA de cada persona, y lo que se construye es recibirlo, conectarlo y el feed.

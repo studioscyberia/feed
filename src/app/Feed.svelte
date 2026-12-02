@@ -194,6 +194,8 @@
       app.bump();
       const sources = await load(s.store);
       if (r?.duplicateOf) message = sources?.some(({ source }) => source.id === r.source) ? t('feed.duplicate.kept') : t('feed.add.duplicate');
+      // La persona debe saber que no hay feed: las entradas salen de leer la página, y eso puede fallar de otra manera.
+      else if (!r?.error && sources?.some(({ source }) => source.id === r?.source && source.connector === 'page-auto')) message += ` ${t('feed.page.read')}`;
     } catch (err) {
       if (err instanceof RecipeError) problem = err.message;
       else if (err instanceof InvalidUrlError) problem = t('feed.add.invalid');
@@ -381,6 +383,7 @@
                 <strong id={`source-title-${s.source.id}`}>{s.source.title}</strong>
                 <span class="hint">
                   {s.lastError ? t('feed.sources.error', { detail: s.lastError }) : s.lastOk ? t('feed.sources.ok', { when: when(s.lastOk) }) : t('feed.sources.never')}
+                  {#if s.source.connector === 'page-auto'}· {t('feed.page.read')}{/if}
                 </span>
               </div>
               {#if confirmingSourceId !== s.source.id}

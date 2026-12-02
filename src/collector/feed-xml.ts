@@ -3,7 +3,7 @@
  * cuenta: se las pide al transporte. Convierte cada entrada en un ítem de sedimento, en texto llano.
  */
 import { XMLParser } from 'fast-xml-parser';
-import type { CollectContext, CollectResult, Connector, SedimentItem, SourceNode, SourceState } from '../contracts';
+import type { CollectContext, CollectResult, Connector, SedimentItem, SourceKind, SourceNode, SourceState } from '../contracts';
 import { SCHEMA_VERSION } from '../contracts';
 import { t } from '../app/i18n';
 import { absolute, checkHttpStatus, FeedParseError, feedRequest, firstContentImage, imageRef, itemKey, publicFeedUrl, tagAttributes, type EntryImage } from './feed-common';
@@ -15,11 +15,23 @@ import { wpJson, wpPostsUrl } from './wp-json';
 
 export { FeedParseError } from './feed-common';
 
+/**
+ * La página no anuncia ningún feed y las rutas típicas tampoco lo tenían (capa 1 agotada). Trae el
+ * HTML ya descargado para que la lectura automática (page-auto.ts, capas 2 y 3) no lo pida otra vez.
+ */
+export class NoFeedFoundError extends FeedParseError {
+  constructor(message: string, readonly html: string, readonly finalUrl: string, readonly robots?: RobotsPolicy) {
+    super(message);
+  }
+}
+
 export interface FeedCollectResult extends CollectResult {
   /** Título del feed, para nombrar la fuente si la persona no le puso nombre. */
   title?: string;
   discoveredUrl?: string;
   discoveredConnector?: string;
+  /** El tipo de fuente que resultó ser (una página leída sin feed deja de ser un `feed`). */
+  discoveredKind?: SourceKind;
   /** Fecha para volver a pedir content a WordPress. null borra la fecha guardada. */
   wpContentRetryAfter?: string | null;
 }
@@ -371,11 +383,13 @@ async function discoverPageFeed(source: SourceNode, ctx: CollectContext, html: s
     },
   };
   let attempts = 0;
+  // Se declara aquí porque el error de «sin feed» lo entrega a la lectura de la página, que no vuelve a pedirlo.
+  let robots: Promise<RobotsPolicy> | undefined;
 
   async function probe(url: URL, read: () => Promise<FeedCollectResult | undefined>): Promise<FeedCollectResult | undefined> {
     const key = probeKey(url);
     if (attempted.has(key)) return;
-    if (attempts >= MAX_PROBES) throw new FeedParseError(t('feed.error.probe-budget'));
+    if (attempts >= MAX_PROBES) throw new NoFeedFoundError(t('feed.error.probe-budget'), html, page!.href, await robots?.catch(() => undefined));
     attempted.add(key);
     attempts += 1;
     try {
@@ -429,7 +443,6 @@ async function discoverPageFeed(source: SourceNode, ctx: CollectContext, html: s
   }
 
   // Lo adivinado (no lo que el sitio anuncia) respeta robots.txt, que se descarga una sola vez.
-  let robots: Promise<RobotsPolicy> | undefined;
   async function guessAllowed(url: URL): Promise<boolean> {
     if (attempted.has(probeKey(url))) return false;
     robots ??= fetchRobots(ctx.transport, page!.origin, ROBOTS_AGENT).catch((error: unknown) => {
@@ -454,7 +467,7 @@ async function discoverPageFeed(source: SourceNode, ctx: CollectContext, html: s
       if (result) return result;
     }
   }
-  throw new FeedParseError(t('feed.error.no-discovery'));
+  throw new NoFeedFoundError(t('feed.error.no-discovery'), html, page.href, await robots?.catch(() => undefined));
 }
 
 export const feedXml: Connector = {

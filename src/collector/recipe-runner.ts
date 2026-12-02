@@ -5,13 +5,16 @@
  */
 import { extractRecipe, type ExtractInput, type ExtractOutput } from './recipe-extract';
 
-/** Lo mínimo de un Worker que se usa. Permite probar el plazo con un worker falso. */
-export interface WorkerLike {
-  onmessage: ((event: { data: ExtractOutput }) => void) | null;
+/**
+ * Lo mínimo de un Worker que se usa. Permite probar el plazo con un worker falso.
+ * Sirve a las recetas (por omisión) y a la lectura de páginas sin feed (page-runner.ts).
+ */
+export interface WorkerLike<Input = ExtractInput, Output = ExtractOutput> {
+  onmessage: ((event: { data: Output }) => void) | null;
   onerror: ((event: { message?: string }) => void) | null;
   /** El navegador no pudo leer la respuesta del hilo (por ejemplo, un dato que no se puede copiar). */
   onmessageerror: ((event: unknown) => void) | null;
-  postMessage(message: ExtractInput): void;
+  postMessage(message: Input): void;
   terminate(): void;
 }
 
@@ -33,7 +36,7 @@ export function recipeTimeoutMs(_htmlBytes: number): number {
   return 5000;
 }
 
-export function runInWorker(createWorker: () => WorkerLike, input: ExtractInput, ms: number): Promise<ExtractOutput> {
+export function runInWorker<Input = ExtractInput, Output = ExtractOutput>(createWorker: () => WorkerLike<Input, Output>, input: Input, ms: number): Promise<Output> {
   return new Promise((resolve, reject) => {
     const worker = createWorker();
     let settled = false;

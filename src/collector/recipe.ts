@@ -1,11 +1,10 @@
 import { parse, type HTMLElement } from 'node-html-parser';
 import type { Connector } from '../contracts';
 import { t } from '../app/i18n';
-import { checkHttpStatus, FeedParseError, feedRequest, publicFeedUrl } from './feed-common';
+import { FeedParseError, publicFeedUrl } from './feed-common';
+import { fetchPage } from './page-fetch';
 import { fieldParts, MAX_ELEMENTS, type Recipe } from './recipe-extract';
 import { defaultRecipeRunner, RecipeTimeoutError, type RecipeRunner } from './recipe-runner';
-import { checkRobots, ROBOTS_AGENT } from './robots';
-import { TransportFailure, type FetchRequestWithRedirect } from './transport';
 import { normalizeFeedUrl } from './url-policy';
 
 const MAX_JSON_BYTES = 4 * 1024;
@@ -14,7 +13,6 @@ const RECIPE_KEYS = ['receta', 'pagina', 'titulo', 'entrada', 'campos'];
 const FIELD_KEYS = ['titulo', 'enlace', 'imagen', 'fecha', 'resumen'];
 const ATTRIBUTES = new Set(['href', 'src', 'datetime', 'title', 'alt', 'content', 'data-src']);
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
 
 export type { Recipe };
 
@@ -107,24 +105,18 @@ export function makePageRecipe(run: RecipeRunner = defaultRecipeRunner): Connect
       if (typeof text !== 'string') throw new FeedParseError(t('feed.recipe.error.stored'));
       const receta = parseRecipe(text);
       const page = new URL(receta.pagina);
-      if (!await checkRobots(ctx.transport, page, ROBOTS_AGENT)) {
-        throw new TransportFailure({ code: 'blocked', url: page.href, message: t('feed.recipe.error.robots', { host: page.host }) });
-      }
-      const request: FetchRequestWithRedirect = { ...feedRequest(page.href), headers: { 'User-Agent': ROBOTS_AGENT }, redirect: 'manual' };
-      const response = await ctx.transport.fetch(request);
-      const blocked = (message: string) => new TransportFailure({ code: 'blocked', url: page.href, message });
-      checkHttpStatus(response.status);
-      if (response.status >= 300 && response.status < 400) throw blocked(t('feed.recipe.error.redirect'));
-      if (!publicFeedUrl(response.finalUrl)) throw blocked(t('feed.recipe.error.public-address'));
-      if (response.body.byteLength > request.maxBytes) {
-        throw new TransportFailure({ code: 'too-large', url: page.href, message: t('feed.recipe.error.page-size') });
-      }
+      // Una receta es explícita sobre dónde está la página: no sigue redirecciones, que piden otra receta.
+      const { html, finalUrl } = await fetchPage(ctx, page, {
+        maxRedirects: 0,
+        robotsMessage: (host) => t('feed.recipe.error.robots', { host }),
+        redirectMessage: () => t('feed.recipe.error.redirect'),
+      });
 
       // El HTML ajeno se analiza fuera del hilo de la interfaz (recipe-runner.ts).
       let result;
       try {
         result = await run({
-          html: decoder.decode(response.body), recipe: receta, finalUrl: response.finalUrl,
+          html, recipe: receta, finalUrl,
           maxTextChars: ctx.maxTextChars, source: source.id, now: ctx.now, transport: ctx.transport.kind,
         });
       } catch (error) {
