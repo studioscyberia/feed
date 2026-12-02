@@ -158,6 +158,33 @@ describe('recolector local', () => {
     );
   });
 
+  it('con redirect=manual devuelve la redirección y su destino sin seguirla', async () => {
+    doFetch.mockResolvedValueOnce(new Response(null, { status: 301, headers: { location: '/nueva/ruta?a=1' } }));
+
+    const r = await call(q(`${upstream}/vieja`, '&redirect=manual'));
+
+    expect(r.status).toBe(200);
+    expect(r.headers['x-rz-status']).toBe('301');
+    expect(decodeURIComponent(String(r.headers['x-rz-location']))).toBe('/nueva/ruta?a=1');
+    expect(decodeURIComponent(String(r.headers['x-rz-final-url']))).toBe(`${upstream}/vieja`);
+    expect(r.body).toBe('');
+    expect(doFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('con redirect=manual una respuesta normal llega entera y sin destino', async () => {
+    const r = await call(q(`${upstream}/feed`, '&redirect=manual'));
+    expect(r.status).toBe(200);
+    expect(r.headers['x-rz-status']).toBe('200');
+    expect(r.headers['x-rz-location']).toBeUndefined();
+    expect(r.body).toBe('<rss/>');
+  });
+
+  it('con redirect=manual sigue bloqueando destinos prohibidos de la petición inicial', async () => {
+    const r = await call(q('http://127.0.0.1:8080/', '&redirect=manual'));
+    expect(r.status).toBe(403);
+    expect(doFetch).not.toHaveBeenCalled();
+  });
+
   it('bloquea la sexta redirección', async () => {
     doFetch.mockImplementation(async () => new Response(null, { status: 302, headers: { location: '/otra' } }));
     const r = await call(q(`${upstream}/entrada`));

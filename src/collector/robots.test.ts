@@ -97,12 +97,22 @@ describe('robots.txt', () => {
     expect(fetch.mock.calls.every(([, init]) => init && 'maxRedirections' in init && init.maxRedirections === 0)).toBe(true);
   });
 
-  it('el proxy web informa que no puede garantizar el control de redirecciones', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>();
-    await expect(checkRobots(new LocalCollectorTransport('', fetch), page, agent)).rejects.toMatchObject({
-      error: { code: 'blocked', message: expect.stringMatching(/redirecciones/) },
-    });
-    expect(fetch).not.toHaveBeenCalled();
+  it('el recolector web pide al proxy que no siga redirecciones y las sigue aquí, comprobando cada destino', async () => {
+    const next = 'https://ejemplo.test/reglas.txt';
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(new Response(null, { headers: { 'x-rz-status': '302', 'x-rz-location': encodeURIComponent('/reglas.txt'), 'x-rz-final-url': encodeURIComponent(robots) } }))
+      .mockResolvedValueOnce(new Response('User-agent: *\nDisallow: /lecturas', { headers: { 'x-rz-status': '200', 'x-rz-final-url': encodeURIComponent(next) } }));
+
+    await expect(checkRobots(new LocalCollectorTransport('', fetch), page, agent)).resolves.toBe(false);
+    const asked = fetch.mock.calls.map(([input]) => new URL(String(input), 'http://local'));
+    expect(asked.map((url) => url.searchParams.get('url'))).toEqual([robots, next]);
+    expect(asked.every((url) => url.searchParams.get('redirect') === 'manual')).toBe(true);
+  });
+
+  it('una petición normal al proxy web no pide el modo manual', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response('<rss/>', { headers: { 'x-rz-status': '200' } }));
+    await new LocalCollectorTransport('', fetch).fetch({ url: 'https://ejemplo.test/feed', maxBytes: 1000, timeoutMs: 1000 });
+    expect(new URL(String(fetch.mock.calls[0]![0]), 'http://local').searchParams.has('redirect')).toBe(false);
   });
 });
 
