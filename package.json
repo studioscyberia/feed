@@ -12,7 +12,11 @@
     "typecheck": "tsc --noEmit && svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
     "check:pending": "node tools/check-pending.mjs",
-    "verify": "pnpm typecheck && pnpm test && pnpm build"
+    "verify": "pnpm typecheck && pnpm test && pnpm build && pnpm ext:build",
+    "ext:dev": "wxt extension",
+    "ext:build": "wxt build extension",
+    "ext:build:firefox": "wxt build extension -b firefox --mv3",
+    "ext:zip": "wxt zip extension"
   },
   "dependencies": {
     "@noble/curves": "^2.4.0",
@@ -35,7 +39,8 @@
     "svelte-check": "^4.7.8",
     "typescript": "^6.0.3",
     "vite": "^8.3.8",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.0",
+    "wxt": "^0.21.5"
   },
   "engines": {
     "node": ">=22"

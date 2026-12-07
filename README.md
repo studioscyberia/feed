@@ -21,11 +21,26 @@ Para desarrollar con recarga en vivo: `pnpm dev`.
 ## El recorrido
 
 1. **Crear mi mundo**: elige un color, una frase y anota las 24 palabras de rescate.
-2. **Mi edición** → agrega la dirección de un sitio o de su feed RSS o Atom (o usa «Probar con una fuente de ejemplo», que no necesita internet). Si el sitio no tiene feed, la app lee la propia página: sus datos estructurados o su listado de entradas. Cada entrada dice por qué aparece.
+2. **Mi edición** → agrega la dirección de un sitio o de su feed RSS o Atom (o usa «Probar con una fuente de ejemplo», que no necesita internet). Si el sitio no tiene feed, la app lee la propia página: sus datos estructurados o su listado de entradas. Cada entrada dice por qué aparece. También puedes hacerlo desde el navegador con la extensión (`extension/`): en el sitio que estás viendo pulsa su icono y **Mandar a mi Feed** (más abajo, «La extensión»).
 3. **Retener** lo que quieras conservar: pasa a «Lo que retuve» y ya no caduca.
 4. **Guardar maleta** (o **Cerrar** → *Guardar y cerrar*): se descarga un archivo `.mundo`. **Tu perfil vive solo en la pestaña hasta que lo guardes.**
 5. **Abrir mi maleta** con ese archivo. Entras sin tu llave: puedes leer y retener.
 6. En «Lo que retuve», **Hacer público**. En «Publicar», escribe tu frase y **Descargar mi mundo (.zip)**: es una carpeta de archivos estáticos con tu página; súbela donde quieras.
+
+## La extensión
+
+Es la pieza de núcleo de la extensión de navegador (`docs/arquitectura/adr/0016-extension-en-dos-piezas.md`). Lee el sitio que estás viendo con las mismas capas que la app (el feed que anuncia, sus datos estructurados o su contenido) y se lo ofrece a tu Feed. Solo actúa cuando pulsas su icono.
+
+```bash
+pnpm ext:build            # Chromium: extension/.output/chrome-mv3
+pnpm ext:build:firefox    # Firefox: extension/.output/firefox-mv3
+```
+
+1. Chromium: abre `chrome://extensions`, activa el modo de desarrollador y **Cargar descomprimida** sobre `extension/.output/chrome-mv3`. (Firefox: `about:debugging` → **Cargar complemento temporal** sobre `extension/.output/firefox-mv3/manifest.json`; puede pedir que concedas a la extensión el acceso a `localhost` en `about:addons`. Solo se probó hasta la construcción.)
+2. Abre tu Feed en <http://localhost:4173/> y desbloquea tu perfil. Si lo tenías abierto antes de instalar la extensión, recárgalo.
+3. Ve a un sitio y pulsa el icono → **Mandar a mi Feed**. En tu Feed aparece la dirección ya puesta: revisa y pulsa **Agregar y traer novedades**.
+
+La extensión solo habla con una app de este equipo (`localhost` o `127.0.0.1`). Si abres tu Feed en otro puerto, cámbialo en «Dirección de tu Feed», dentro de la ventana de la extensión. Probada en Chromium automatizado; falta probarla con el icono pulsado a mano y en Firefox (`docs/plan/estado.md`).
 
 ## Comprobar
 
@@ -33,4 +48,4 @@ Para desarrollar con recarga en vivo: `pnpm dev`.
 pnpm verify
 ```
 
-Corre los tipos, las pruebas y la construcción. `pnpm check:pending` lista las piezas que te tocan escribir (`docs/aprendizaje/pendientes.md`).
+Corre los tipos, las pruebas y la construcción (de la app y de la extensión). `pnpm check:pending` lista las piezas que te tocan escribir (`docs/aprendizaje/pendientes.md`).

@@ -190,3 +190,15 @@ export type ExtensionResponse =
   | { type: 'fetched'; response: FetchResponse }
   | { type: 'captured'; item: SedimentItem; selection?: { exact: string; prefix?: string; suffix?: string } }
   | { type: 'error'; error: TransportError };
+
+/**
+ * Lo que la extensión le ofrece a la app cuando la persona pulsa «mandar a mi Feed» en su ventana
+ * (ADR 0029). Va en sentido contrario a `ExtensionRequest`: la app no pidió nada. Por eso la app
+ * solo lo muestra como propuesta: agregar el sitio lo decide la persona en el formulario de siempre.
+ * `html` es la página tal como la ve el navegador (ya con lo que escribió su JavaScript).
+ */
+export type ExtensionOffer = { type: 'site'; url: string; html: string };
+
+export type ExtensionOfferResult =
+  | { type: 'received' }
+  | { type: 'rejected'; reason: 'invalid' | 'busy' };

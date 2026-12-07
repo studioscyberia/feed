@@ -5,7 +5,10 @@
   import { RecipeError } from '../collector/recipe';
   import { refKey } from '../feed/fold';
   import { createListLoadState, MAX_LIST_LIMIT, nextEntryFocus, truncateSourceTitle } from '../feed/list';
-  import type { Entry, NodeBase, NodeId, SedimentItem, SourceNode, Store } from '../contracts';
+  import type { Entry, ExtensionOffer, ExtensionOfferResult, NodeBase, NodeId, SedimentItem, SourceNode, Store, Transport } from '../contracts';
+  import { sameAddress } from '../bridge/protocol';
+  import { seededTransport } from '../bridge/seeded-transport';
+  import { listenForExtension } from './extension-listener';
   import WhyLine from './WhyLine.svelte';
   import { t } from './i18n';
   import { removalWarning } from './remove-source';
@@ -16,6 +19,8 @@
   type FeedList = Awaited<ReturnType<typeof buildFeedList>>;
   let url = $state('');
   let name = $state('');
+  // Lo que la extensión ofreció (ADR 0029): la dirección va al formulario y el HTML espera a que la persona agregue.
+  let offer = $state.raw<ExtensionOffer | null>(null);
   let recipeText = $state('');
   let busyAction = $state<'collect' | 'remove' | null>(null);
   const busy = $derived(busyAction !== null);
@@ -168,10 +173,29 @@
     void load(undefined, list.entries.length);
   }
 
+  function receiveOffer(next: ExtensionOffer): ExtensionOfferResult {
+    if (busy) return { type: 'rejected', reason: 'busy' };
+    offer = next;
+    url = next.url;
+    name = '';
+    problem = null;
+    message = t('feed.extension.offer', { host: new URL(next.url).host });
+    return { type: 'received' };
+  }
+
+  // Mientras esta pantalla está abierta, la extensión puede ofrecerle un sitio. Nada se agrega sin que la persona lo pulse.
+  $effect(() => listenForExtension(receiveOffer));
+
   function submit(e?: SubmitEvent, demo = false) {
     e?.preventDefault();
     const address = demo ? location.origin + '/demo-feed.xml' : url;
-    return addAndRefresh((store) => addSource(store, address, nowIso(), demo ? undefined : name), () => { url = name = ''; });
+    // Si la persona no tocó la dirección ofrecida, la primera lectura usa la página tal como la vio su navegador.
+    const seeded = !demo && offer && sameAddress(address, offer.url) ? offer : null;
+    return addAndRefresh(
+      (store) => addSource(store, address, nowIso(), demo ? undefined : name),
+      () => { url = name = ''; offer = null; },
+      seeded ? seededTransport(transport, seeded) : transport,
+    );
   }
 
   function submitRecipe(e: SubmitEvent) {
@@ -179,14 +203,14 @@
     return addAndRefresh((store) => addRecipeSource(store, recipeText, nowIso()), () => { recipeText = ''; });
   }
 
-  async function addAndRefresh(save: (store: Store) => Promise<SourceNode>, clear: () => void) {
+  async function addAndRefresh(save: (store: Store) => Promise<SourceNode>, clear: () => void, via: Transport = transport) {
     const s = app.session;
     if (!s || busy) return;
     message = problem = null;
     busyAction = 'collect';
     try {
       const source = await save(s.store);
-      const report = await refresh(s.store, transport, nowIso(), [source.id]);
+      const report = await refresh(s.store, via, nowIso(), [source.id]);
       const r = report.sources.find((x) => x.source === source.id);
       if (r?.error) problem = t('feed.add.failed', { detail: r.error.detail });
       else if (!r?.duplicateOf) message = t('feed.add.ok', { count: r?.newItems ?? 0 });
@@ -328,7 +352,7 @@
 <section aria-labelledby="feed-title" class="stack">
   <h1 id="feed-title">{t('feed.title')}</h1>
 
-  <details class="panel" open={states.length === 0}>
+  <details class="panel" open={states.length === 0 || offer !== null}>
     <summary>{t('feed.add.title')}</summary>
     <form onsubmit={submit} class="stack">
       <div class="field">

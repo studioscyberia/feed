@@ -4,6 +4,23 @@ Dónde va el trabajo de `../prompt-plan-fable.md` y qué sigue. Las notas de cad
 
 Última actualización: 2026-11-16.
 
+## Extensión de navegador que ofrece el sitio que estás viendo (7 de diciembre de 2026): construida, sin probar con el icono pulsado
+
+Encargo del usuario: que lo de las capas 1 a 3 también fuera una extensión de navegador. Decisión D117, `arquitectura/adr/0029-la-extension-ofrece-el-sitio-que-estas-viendo.md`. Código: `extension/` (WXT) y `src/bridge/`. Es el primer gesto de la pieza de núcleo del ADR 0016.
+
+| Pieza | Estado |
+|---|---|
+| Ventana de la extensión: lee la pestaña (`activeTab`) con las capas 1 a 3 y enseña lo que encontró | Hecha |
+| Puente a la pestaña de la app (origen comprobado) y propuesta en la pantalla «Mi edición» | Hecho |
+| Primera lectura con la foto del navegador (transporte sembrado), sin tocar el recolector | Hecho |
+| Construcción para Chromium (`pnpm ext:build`) y Firefox (`pnpm ext:build:firefox`, manifiesto 3) | Hecha; Firefox sin probar |
+| Prueba en Chromium con la extensión cargada (sitio pintado con JavaScript, sitio con feed, otra página local, sin app) | Hecha con un navegador automatizado y un sitio de mentira |
+| Prueba pulsando el icono en Chrome, y en Firefox | **No** |
+| Los otros gestos (guardar página, citar selección, transporte) y la distribución | **No** (plan M1-E1, M1-E2) |
+| Pieza tuya | `isInstanceOrigin` (`docs/aprendizaje/pendientes.md`, 23) |
+
+Para probarla a mano: `pnpm start`, `pnpm ext:build`, y en `chrome://extensions` (modo de desarrollador) «Cargar descomprimida» sobre `extension/.output/chrome-mv3`. Abre tu Feed en `http://localhost:4173`, ve a un sitio y pulsa el icono.
+
 ## Lectura de páginas sin feed (1 de diciembre de 2026): construida, sin probar en sitios reales
 
 Encargo del usuario: pasarle un sitio a la app y que traiga su contenido, hasta la capa 3 (feeds nativos, datos estructurados, lectura genérica). Decisiones D115 y D116, `arquitectura/adr/0028-lectura-de-paginas-sin-feed.md`. Código: `src/collector/page-*.ts`.

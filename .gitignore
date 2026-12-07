@@ -5,3 +5,5 @@ dist/
 coverage/
 .rz/
 .env*
+extension/.output/
+extension/.wxt/

@@ -15,5 +15,6 @@
     "types": ["node"],
     "paths": { "@rz/contracts": ["./src/contracts/index.ts"] }
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte", "server/**/*.mjs", "server/**/*.d.mts", "vite.config.ts"]
+  "include": ["src/**/*.ts", "src/**/*.svelte", "extension/**/*.ts", "extension/**/*.svelte", "server/**/*.mjs", "server/**/*.d.mts", "vite.config.ts"],
+  "exclude": ["extension/.output", "extension/.wxt"]
 }

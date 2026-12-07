@@ -239,5 +239,5 @@ flowchart TB
 | Componente | Responsabilidad | Modos de falla |
 |---|---|---|
 | `app` | Componer todo lo anterior en la interfaz. Mantener visible el indicador de resguardo y el estado de la sesión (dentro, fuera, con o sin llave). | **Cierre inesperado del navegador:** la copia de trabajo queda; al volver se ofrece continuar o descartar. En "equipo ajeno" la copia vive en memoria y se pierde lo no guardado: se avisa al entrar. |
-| `extension` | Responder a `ExtensionRequest`. Solo acepta mensajes de la dirección de la instancia de la persona. | **Mensaje de otro origen:** se ignora. **La tienda retira la extensión:** queda la distribución propia; la app sigue con los otros transportes. |
+| `extension` | Responder a `ExtensionRequest`. Solo acepta mensajes de la dirección de la instancia de la persona. Primer gesto construido: leer el sitio que se está viendo y ofrecérselo a la app (`ExtensionOffer`, ADR 0029). | **Mensaje de otro origen:** se ignora. **La tienda retira la extensión:** queda la distribución propia; la app sigue con los otros transportes. |
 | `cli` | Las mismas operaciones sin navegador. | **Versión distinta de la de la app:** compara la versión de esquema antes de escribir. |
