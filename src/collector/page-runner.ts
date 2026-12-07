@@ -4,7 +4,7 @@
  * vuelva lenta la lectura no congele la ventana ni se escape del plazo.
  */
 import { extractPage, type PageInput, type PageOutput } from './page-extract';
-import { recipeTimeoutMs, runInWorker, type WorkerLike } from './recipe-runner';
+import { recipeTimeoutMs, runInWorker, type WorkerLike } from './worker-run';
 
 export type PageRunner = (input: PageInput) => Promise<PageOutput>;
 

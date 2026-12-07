@@ -16,7 +16,7 @@ import { entryUrl } from './page-common';
 import { MAX_ELEMENTS } from './recipe-extract';
 import { fetchPage } from './page-fetch';
 import { defaultPageRunner, type PageRunner } from './page-runner';
-import { RecipeTimeoutError } from './recipe-runner';
+import { RecipeTimeoutError } from './worker-run';
 import { fetchRobots, robotsPolicyAllows, ROBOTS_AGENT, type RobotsPolicy } from './robots';
 import { TransportFailure } from './transport';
 
