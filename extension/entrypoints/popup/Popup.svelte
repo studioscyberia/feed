@@ -5,7 +5,8 @@
   import { DEFAULT_INSTANCE, MAX_OFFER_BYTES, parseOffer } from '../../../src/bridge/protocol';
   import { readSite, type SiteReading } from '../../../src/bridge/read-site';
   import { sendOffer, type OfferApi, type OfferOutcome } from '../../../src/bridge/send-offer';
-  import { loadInstance, saveInstance } from '../../../src/bridge/settings';
+  import InstanceForm from '../../../src/bridge/InstanceForm.svelte';
+  import { loadInstance } from '../../../src/bridge/settings';
   import { snapshotDocument, type Snapshot } from '../../../src/bridge/snapshot';
 
   type Phase =
@@ -15,9 +16,6 @@
 
   let phase = $state.raw<Phase>({ kind: 'loading' });
   let instance = $state(DEFAULT_INSTANCE);
-  let instanceDraft = $state(DEFAULT_INSTANCE);
-  let instanceMessage = $state<string | null>(null);
-  let instanceProblem = $state<string | null>(null);
   let sending = $state(false);
   let outcome = $state<OfferOutcome | 'not-public' | null>(null);
 
@@ -36,7 +34,7 @@
   };
 
   onMount(async () => {
-    instance = instanceDraft = await loadInstance(browser.storage.local);
+    instance = await loadInstance(browser.storage.local);
     // Solo fuera de la versión de producción (`wxt dev`, pruebas): `popup.html?tab=<id>` abierto en una pestaña lee esa pestaña.
     const forced = import.meta.env.MODE === 'production' ? 0 : Number(new URLSearchParams(location.search).get('tab'));
     const [tab] = forced ? [await browser.tabs.get(forced)] : await browser.tabs.query({ active: true, currentWindow: true });
@@ -79,18 +77,6 @@
     } finally {
       sending = false;
     }
-  }
-
-  async function saveAddress(event: SubmitEvent) {
-    event.preventDefault();
-    instanceMessage = instanceProblem = null;
-    const saved = await saveInstance(browser.storage.local, instanceDraft);
-    if (!saved) {
-      instanceProblem = t('extension.instance.invalid');
-      return;
-    }
-    instance = instanceDraft = saved;
-    instanceMessage = t('extension.instance.saved');
   }
 
   const day = (iso: string) => new Date(iso).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -141,17 +127,5 @@
 
   <p class="hint">{t('extension.privacy')}</p>
 
-  <details>
-    <summary>{t('extension.instance.title')}</summary>
-    <form onsubmit={saveAddress} class="stack">
-      <div class="field">
-        <label for="instance">{t('extension.instance.label')}</label>
-        <input id="instance" type="text" inputmode="url" bind:value={instanceDraft} autocomplete="off" aria-describedby="instance-hint" required />
-        <p id="instance-hint" class="hint">{t('extension.instance.hint')}</p>
-      </div>
-      <div class="row"><button type="submit">{t('extension.instance.save')}</button></div>
-      {#if instanceMessage}<p class="ok" role="status">{instanceMessage}</p>{/if}
-      {#if instanceProblem}<p class="error" role="alert">{instanceProblem}</p>{/if}
-    </form>
-  </details>
+  <InstanceForm store={browser.storage.local} bind:instance />
 </main>

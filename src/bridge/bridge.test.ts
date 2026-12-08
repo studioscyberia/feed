@@ -5,6 +5,7 @@ import { MemoryStore } from '../stores/memory';
 import { FakeTransport, NOW, RSS, type Canned } from '../testkit';
 import { readSediment, readSources } from '../collector/collector';
 import { feedRequest } from '../collector/feed-common';
+import { MAX_RECIPE_BYTES } from '../collector/recipe-parse';
 import { DEFAULT_INSTANCE, FROM_APP, FROM_EXTENSION, MAX_OFFER_BYTES, isInstanceOrigin, isOfferEnvelope, isResultEnvelope, parseOffer, sameAddress } from './protocol';
 import { seededTransport } from './seeded-transport';
 
@@ -40,6 +41,32 @@ describe('protocolo del puente', () => {
       expect(parseOffer({ ...ok, html: 'a'.repeat(MAX_OFFER_BYTES + 1) })).toBeUndefined();
       // Mil caracteres de tres bytes caben en caracteres pero no en bytes.
       expect(parseOffer({ ...ok, html: '€'.repeat(Math.ceil(MAX_OFFER_BYTES / 3) + 1) })).toBeUndefined();
+    });
+  });
+
+  describe('parseOffer con una receta', () => {
+    const recipe = JSON.stringify({ receta: 1, pagina: 'https://blog.test/', entrada: 'article', campos: { titulo: 'h2 a', enlace: 'h2 a@href' } }, null, 2);
+
+    it('acepta una receta de una página pública, tal cual venía', () => {
+      expect(parseOffer({ type: 'recipe', recipe })).toEqual({ type: 'recipe', recipe });
+    });
+
+    it.each([
+      ['no es texto', { type: 'recipe', recipe: { receta: 1 } }],
+      ['no es JSON', { type: 'recipe', recipe: '{ no es json' }],
+      ['no es un objeto', { type: 'recipe', recipe: '[1,2]' }],
+      ['otra versión', { type: 'recipe', recipe: JSON.stringify({ receta: 2, pagina: 'https://blog.test/' }) }],
+      ['sin página', { type: 'recipe', recipe: JSON.stringify({ receta: 1 }) }],
+      ['página de la red local', { type: 'recipe', recipe: JSON.stringify({ receta: 1, pagina: 'http://192.168.0.2/' }) }],
+      ['página que no es web', { type: 'recipe', recipe: JSON.stringify({ receta: 1, pagina: 'file:///etc/passwd' }) }],
+    ])('rechaza una receta que %s', (_name, data) => {
+      expect(parseOffer(data)).toBeUndefined();
+    });
+
+    it('rechaza lo que pasa del tope de las recetas, contado en bytes', () => {
+      const long = (n: number) => JSON.stringify({ receta: 1, pagina: 'https://blog.test/', relleno: 'a'.repeat(n) });
+      expect(parseOffer({ type: 'recipe', recipe: long(MAX_RECIPE_BYTES) })).toBeUndefined();
+      expect(parseOffer({ type: 'recipe', recipe: JSON.stringify({ receta: 1, pagina: 'https://blog.test/', relleno: '€'.repeat(2000) }) })).toBeUndefined();
     });
   });
 

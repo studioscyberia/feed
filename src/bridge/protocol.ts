@@ -9,6 +9,7 @@
  */
 import type { ExtensionOffer, ExtensionOfferResult } from '../contracts';
 import { publicFeedUrl } from '../collector/feed-common';
+import { MAX_RECIPE_BYTES } from '../collector/recipe-parse';
 
 /** Quién escribe cada sobre que cruza `window.postMessage`. Sin esta marca, un mensaje ajeno se ignora. */
 export const FROM_EXTENSION = 'rz-extension' as const;
@@ -81,12 +82,14 @@ export function isInstanceOrigin(origin: string, instance: string): boolean {
 }
 
 /**
- * Lo que la app acepta como oferta: un sitio público con su HTML, dentro del tope. Devuelve la
- * oferta con la dirección ya normalizada, o nada. La app no confía en la forma del mensaje: lo que
- * llega por un puente es entrada externa, igual que una página descargada.
+ * Lo que la app acepta como oferta: un sitio público con su HTML (dentro del tope) o una receta de
+ * tamaño razonable. Devuelve la oferta ya limpia, o nada. La app no confía en la forma del mensaje:
+ * lo que llega por un puente es entrada externa, igual que una página descargada.
  */
 export function parseOffer(data: unknown): ExtensionOffer | undefined {
-  if (!isRecord(data) || data.type !== 'site') return undefined;
+  if (!isRecord(data)) return undefined;
+  if (data.type === 'recipe') return parseRecipeOffer(data);
+  if (data.type !== 'site') return undefined;
   const { url, html } = data;
   if (typeof url !== 'string' || typeof html !== 'string' || html.length === 0) return undefined;
   const page = publicFeedUrl(url);
@@ -96,6 +99,24 @@ export function parseOffer(data: unknown): ExtensionOffer | undefined {
   // Cada carácter ocupa al menos un byte: pasado el tope en caracteres, ya no cabe y no hace falta codificar.
   if (html.length > MAX_OFFER_BYTES || new TextEncoder().encode(html).byteLength > MAX_OFFER_BYTES) return undefined;
   return { type: 'site', url: page.href, html };
+}
+
+/**
+ * Una receta ofrecida debe ser un JSON de receta (versión 1) sobre una página pública y caber en el
+ * tope de las recetas. Solo se mira lo imprescindible: quien la valida de verdad, al agregarla, es
+ * `parseRecipe`, con la persona delante.
+ */
+function parseRecipeOffer(data: Record<string, unknown>): ExtensionOffer | undefined {
+  const { recipe } = data;
+  if (typeof recipe !== 'string' || recipe.length > MAX_RECIPE_BYTES || new TextEncoder().encode(recipe).byteLength > MAX_RECIPE_BYTES) return undefined;
+  let json: unknown;
+  try {
+    json = JSON.parse(recipe);
+  } catch {
+    return undefined;
+  }
+  if (!isRecord(json) || json.receta !== 1 || typeof json.pagina !== 'string' || !publicFeedUrl(json.pagina)) return undefined;
+  return { type: 'recipe', recipe };
 }
 
 export function isPopupMessage(data: unknown): data is PopupToBridge {

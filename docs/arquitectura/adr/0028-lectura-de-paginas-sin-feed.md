@@ -18,7 +18,7 @@ Una propuesta previa ordenaba la lectura en capas, de la más fiable y barata a 
 | 2. Datos estructurados | Lee lo que la página ya trae escrito para las máquinas. | `page-structured.ts` |
 | 3. Lectura genérica | Detecta un listado de entradas por su forma o, si la página es un solo artículo, extrae su texto. | `page-listing.ts`, `page-article.ts` |
 
-Quedan fuera (capas 4 en adelante): recetas por sitio generadas, IA y navegador sin interfaz.
+Quedan fuera (capas 4 en adelante): recetas por sitio generadas, IA y navegador sin interfaz. (La primera de ellas, la receta generada al señalar una entrada, es el ADR 0030.)
 
 ### Conceptos nuevos, con su efecto práctico
 

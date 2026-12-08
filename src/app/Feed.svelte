@@ -20,7 +20,7 @@
   let url = $state('');
   let name = $state('');
   // Lo que la extensión ofreció (ADR 0029): la dirección va al formulario y el HTML espera a que la persona agregue.
-  let offer = $state.raw<ExtensionOffer | null>(null);
+  let offer = $state.raw<Extract<ExtensionOffer, { type: 'site' }> | null>(null);
   let recipeText = $state('');
   let busyAction = $state<'collect' | 'remove' | null>(null);
   const busy = $derived(busyAction !== null);
@@ -175,10 +175,16 @@
 
   function receiveOffer(next: ExtensionOffer): ExtensionOfferResult {
     if (busy) return { type: 'rejected', reason: 'busy' };
+    problem = null;
+    if (next.type === 'recipe') {
+      // Una receta se pone en su formulario tal cual, para que la persona la lea y decida.
+      recipeText = next.recipe;
+      message = t('feed.extension.recipe', { host: new URL((JSON.parse(next.recipe) as { pagina: string }).pagina).host });
+      return { type: 'received' };
+    }
     offer = next;
     url = next.url;
     name = '';
-    problem = null;
     message = t('feed.extension.offer', { host: new URL(next.url).host });
     return { type: 'received' };
   }
@@ -352,7 +358,7 @@
 <section aria-labelledby="feed-title" class="stack">
   <h1 id="feed-title">{t('feed.title')}</h1>
 
-  <details class="panel" open={states.length === 0 || offer !== null}>
+  <details class="panel" open={states.length === 0 || offer !== null || recipeText !== ''}>
     <summary>{t('feed.add.title')}</summary>
     <form onsubmit={submit} class="stack">
       <div class="field">
@@ -371,7 +377,7 @@
         {/if}
       </div>
     </form>
-    <details>
+    <details open={recipeText !== ''}>
       <summary>{t('feed.recipe.paste')}</summary>
       <form onsubmit={submitRecipe} class="stack">
         <div class="field">

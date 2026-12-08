@@ -5,6 +5,3 @@ h1 { font-size: 1.25rem; margin-bottom: 0.6rem; }
 .entries li { margin-bottom: 0.25rem; overflow-wrap: anywhere; }
 .entries time { display: block; color: var(--muted); font-size: 0.85rem; }
 .url { overflow-wrap: anywhere; font-size: 0.9rem; }
-.ok { margin: 0; padding: 0.5rem 0.8rem; border-left: 5px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--ground)); }
-details { margin-top: 0.8rem; }
-summary { cursor: pointer; font: 600 0.92rem var(--display); }

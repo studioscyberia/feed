@@ -195,9 +195,12 @@ export type ExtensionResponse =
  * Lo que la extensión le ofrece a la app cuando la persona pulsa «mandar a mi Feed» en su ventana
  * (ADR 0029). Va en sentido contrario a `ExtensionRequest`: la app no pidió nada. Por eso la app
  * solo lo muestra como propuesta: agregar el sitio lo decide la persona en el formulario de siempre.
- * `html` es la página tal como la ve el navegador (ya con lo que escribió su JavaScript).
+ * En `site`, `html` es la página tal como la ve el navegador (ya con lo que escribió su JavaScript).
  */
-export type ExtensionOffer = { type: 'site'; url: string; html: string };
+export type ExtensionOffer =
+  | { type: 'site'; url: string; html: string }
+  /** Una receta (D112) escrita como JSON, que la app pone en el formulario de recetas para que la persona la revise. */
+  | { type: 'recipe'; recipe: string };
 
 export type ExtensionOfferResult =
   | { type: 'received' }

@@ -21,7 +21,7 @@ Para desarrollar con recarga en vivo: `pnpm dev`.
 ## El recorrido
 
 1. **Crear mi mundo**: elige un color, una frase y anota las 24 palabras de rescate.
-2. **Mi edición** → agrega la dirección de un sitio o de su feed RSS o Atom (o usa «Probar con una fuente de ejemplo», que no necesita internet). Si el sitio no tiene feed, la app lee la propia página: sus datos estructurados o su listado de entradas. Cada entrada dice por qué aparece. También puedes hacerlo desde el navegador con la extensión (`extension/`): en el sitio que estás viendo pulsa su icono y **Mandar a mi Feed** (más abajo, «La extensión»).
+2. **Mi edición** → agrega la dirección de un sitio o de su feed RSS o Atom (o usa «Probar con una fuente de ejemplo», que no necesita internet). Si el sitio no tiene feed, la app lee la propia página: sus datos estructurados o su listado de entradas. Cada entrada dice por qué aparece. También puedes hacerlo desde el navegador con la extensión (`extension/`): en el sitio que estás viendo pulsa su icono y **Mandar a mi Feed** (más abajo, «La extensión»). Si prefieres señalar tú una entrada y que se genere la receta, está la segunda extensión («La extensión de recetas»).
 3. **Retener** lo que quieras conservar: pasa a «Lo que retuve» y ya no caduca.
 4. **Guardar maleta** (o **Cerrar** → *Guardar y cerrar*): se descarga un archivo `.mundo`. **Tu perfil vive solo en la pestaña hasta que lo guardes.**
 5. **Abrir mi maleta** con ese archivo. Entras sin tu llave: puedes leer y retener.
@@ -41,6 +41,22 @@ pnpm ext:build:firefox    # Firefox: extension/.output/firefox-mv3
 3. Ve a un sitio y pulsa el icono → **Mandar a mi Feed**. En tu Feed aparece la dirección ya puesta: revisa y pulsa **Agregar y traer novedades**.
 
 La extensión solo habla con una app de este equipo (`localhost` o `127.0.0.1`). Si abres tu Feed en otro puerto, cámbialo en «Dirección de tu Feed», dentro de la ventana de la extensión. Probada en Chromium automatizado; falta probarla con el icono pulsado a mano y en Firefox (`docs/plan/estado.md`).
+
+## La extensión de recetas
+
+Es una segunda extensión (`extension-recetas/`, ADR 0030) para los sitios que no tienen feed. En lugar de leer la página sola, **tú señalas una entrada** de su lista y la extensión deduce la receta (D112) que lee todas las demás. Se instalan por separado y se pueden tener las dos.
+
+```bash
+pnpm ext:recetas:build            # Chromium: extension-recetas/.output/chrome-mv3
+pnpm ext:recetas:build:firefox    # Firefox: extension-recetas/.output/firefox-mv3
+```
+
+1. Chromium: **Cargar descomprimida** sobre `extension-recetas/.output/chrome-mv3` (como en «La extensión»). Firefox: `about:debugging` → **Cargar complemento temporal** sobre `extension-recetas/.output/firefox-mv3/manifest.json`.
+2. Abre tu Feed en <http://localhost:4173/> y desbloquea tu perfil (si ya lo tenías abierto, recárgalo).
+3. Ve a un sitio con una lista de entradas y pulsa el icono: se abre una pestaña con la página. **Pulsa una entrada** (su título, o la tarjeta entera). La extensión marca las que encontró, enseña las primeras y te avisa si tu Feed, que descarga la página sin JavaScript, no las vería.
+4. **Mandar la receta a mi Feed**: en tu Feed aparece la receta ya escrita en «Pegar una receta»; léela y pulsa **Agregar receta**.
+
+Cada extensión recuerda por separado la dirección de tu Feed: si usas otro puerto, cámbialo en las dos («Dirección de tu Feed»). Probada en Chromium automatizado; falta probarla con el icono pulsado a mano, en Firefox y en sitios reales (`docs/plan/estado.md`).
 
 ## Comprobar
 

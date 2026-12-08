@@ -1,0 +1,5 @@
+/* Estilo común de las ventanas de las dos extensiones: reutilizan el de la app (src/app/app.css). */
+.ok { margin: 0; padding: 0.5rem 0.8rem; border-left: 5px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--ground)); }
+.warn { margin: 0; padding: 0.5rem 0.8rem; border-left: 5px solid #8a5a00; background: #fff4de; }
+details { margin-top: 0.8rem; }
+summary { cursor: pointer; font: 600 0.92rem var(--display); }

@@ -80,7 +80,7 @@
 
 ### M1-E1 · La extensión como transporte
 
-> **Adelanto (7 de diciembre de 2026):** antes de esta ficha se construyó un gesto de la pieza de núcleo, «ofrecer a la app el sitio que se está viendo» (D117, ADR 0029), en `extension/` y `src/bridge/` con la estructura plana actual del repositorio. Esta ficha y M1-E2 siguen pendientes: el transporte, guardar la página y citar la selección. Falta además la comprobación de origen del transporte; la del puente es `isInstanceOrigin`.
+> **Adelanto (7 de diciembre de 2026):** antes de esta ficha se construyó un gesto de la pieza de núcleo, «ofrecer a la app el sitio que se está viendo» (D117, ADR 0029), en `extension/` y `src/bridge/` con la estructura plana actual del repositorio. Esta ficha y M1-E2 siguen pendientes: el transporte, guardar la página y citar la selección. Falta además la comprobación de origen del transporte; la del puente es `isInstanceOrigin`. El 8 de diciembre se añadió una segunda extensión aparte (`extension-recetas/`, D118, ADR 0030) que genera recetas al señalar una entrada; usa el mismo puente.
 
 - **Objetivo:** una extensión que hace peticiones a pedido de la app y de nadie más.
 - **Posee:** `apps/extension/**` salvo `apps/extension/src/capture/**`; `packages/collector/src/transports/extension/**`.

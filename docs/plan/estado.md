@@ -4,6 +4,24 @@ Dónde va el trabajo de `../prompt-plan-fable.md` y qué sigue. Las notas de cad
 
 Última actualización: 2026-11-16.
 
+## Segunda extensión: señalar una entrada y generar la receta (8 de diciembre de 2026): construida, sin probar con el icono pulsado
+
+Encargo del usuario: «otra extensión para las otras capas». Decisión D118, `arquitectura/adr/0030-la-extension-de-recetas-senala-una-entrada.md`. Código: `extension-recetas/` (WXT), `src/picker/`, `src/collector/recipe-infer*.ts`. Construye la capa 4 (receta por sitio generada); la capa 6 (navegador real) y la 5 (IA) **no** se construyen (ver el ADR).
+
+| Pieza | Estado |
+|---|---|
+| Deducir la receta de una entrada señalada (`recipe-infer.ts`, hilo con plazo) | Hecha, con pruebas |
+| Pestaña de la extensión: réplica sin scripts, señalar con ratón o teclado, entradas marcadas, receta a la vista | Hecha |
+| Comparar con lo que la app descarga (sin JavaScript) y avisar | Hecha |
+| Oferta `{ type: 'recipe' }` por el puente (compartido con la primera extensión) y propuesta en la pantalla «Mi edición» | Hecha |
+| Construcción para Chromium (`pnpm ext:recetas:build`) y Firefox (`pnpm ext:recetas:build:firefox`, manifiesto 3) | Hecha; Firefox sin probar |
+| Prueba en Chromium con la extensión cargada (sitio servido completo, sitio pintado con JavaScript, señalar algo que no es lista, sin app, las dos extensiones a la vez) | Hecha con un navegador automatizado y sitios de mentira |
+| Prueba pulsando el icono en Chrome, y en Firefox, y contra sitios reales | **No** |
+| Capa 6 (leer con un navegador real, también al actualizar) | **No**: espera la confirmación del usuario |
+| Pieza tuya | `isStableClass` (`docs/aprendizaje/pendientes.md`, 24) |
+
+Para probarla a mano: `pnpm start`, `pnpm ext:recetas:build`, y en `chrome://extensions` (modo de desarrollador) «Cargar descomprimida» sobre `extension-recetas/.output/chrome-mv3`. Abre tu Feed en `http://localhost:4173`, ve a un sitio sin feed y pulsa el icono.
+
 ## Extensión de navegador que ofrece el sitio que estás viendo (7 de diciembre de 2026): construida, sin probar con el icono pulsado
 
 Encargo del usuario: que lo de las capas 1 a 3 también fuera una extensión de navegador. Decisión D117, `arquitectura/adr/0029-la-extension-ofrece-el-sitio-que-estas-viendo.md`. Código: `extension/` (WXT) y `src/bridge/`. Es el primer gesto de la pieza de núcleo del ADR 0016.
