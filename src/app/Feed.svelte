@@ -1,7 +1,8 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import { app, inTauri, nowIso, transport, type FeedMode } from './state.svelte';
-  import { addRecipeSource, addSource, buildEdition, buildFeedList, InvalidUrlError, refresh, removeSource, retainItem, sourceStates, type EditionView } from '../profile/operations';
+  import { app, inTauri, nowIso, renderer, transport, type FeedMode } from './state.svelte';
+  import { addRecipeSource, addSource, buildEdition, buildFeedList, InvalidUrlError, refresh, removeSource, retainItem, setSourceReading, sourceStates, type EditionView } from '../profile/operations';
+  import { readsWithBrowser } from '../collector/collector';
   import { RecipeError } from '../collector/recipe';
   import { refKey } from '../feed/fold';
   import { createListLoadState, MAX_LIST_LIMIT, nextEntryFocus, truncateSourceTitle } from '../feed/list';
@@ -216,7 +217,7 @@
     busyAction = 'collect';
     try {
       const source = await save(s.store);
-      const report = await refresh(s.store, via, nowIso(), [source.id]);
+      const report = await refresh(s.store, via, nowIso(), [source.id], renderer);
       const r = report.sources.find((x) => x.source === source.id);
       if (r?.error) problem = t('feed.add.failed', { detail: r.error.detail });
       else if (!r?.duplicateOf) message = t('feed.add.ok', { count: r?.newItems ?? 0 });
@@ -241,7 +242,7 @@
     message = problem = null;
     busyAction = 'collect';
     try {
-      const report = await refresh(s.store, transport, nowIso());
+      const report = await refresh(s.store, transport, nowIso(), undefined, renderer);
       message = t('feed.refresh.done', { count: report.sources.reduce((n, x) => n + x.newItems, 0) });
       const cut = report.sources.filter((x) => x.skipped === 'budget').length;
       if (cut) message += ` ${t('feed.refresh.cut', { count: cut })}`;
@@ -250,6 +251,33 @@
       const duplicates = report.sources.filter((r) => r.duplicateOf);
       if (duplicates.some((r) => sources?.some(({ source }) => source.id === r.source))) message += ` ${t('feed.duplicate.kept')}`;
       if (duplicates.some((r) => !sources?.some(({ source }) => source.id === r.source))) message += ` ${t('feed.add.duplicate')}`;
+    } finally {
+      busyAction = null;
+    }
+  }
+
+  /** Cambia una fuente de página entre leerse con el navegador (por la extensión) y descargarse como siempre. */
+  async function toggleReading(source: SourceNode) {
+    const s = app.session;
+    if (!s || busy) return;
+    message = problem = null;
+    const browser = !readsWithBrowser(source);
+    busyAction = 'collect';
+    try {
+      await setSourceReading(s.store, source.id, browser, nowIso());
+      if (browser) {
+        // Se prueba enseguida: si la extensión no contesta o falta el permiso, se dice ahora y no en la próxima actualización.
+        const report = await refresh(s.store, transport, nowIso(), [source.id], renderer);
+        const r = report.sources.find((x) => x.source === source.id);
+        if (r?.error) problem = t('feed.add.failed', { detail: r.error.detail });
+        else message = t('feed.render.enabled', { source: source.title, count: r?.newItems ?? 0 });
+      } else {
+        message = t('feed.render.disabled', { source: source.title });
+      }
+      app.bump();
+      await load(s.store);
+    } catch (err) {
+      problem = t('error.unexpected', { detail: err instanceof Error ? err.message : String(err) });
     } finally {
       busyAction = null;
     }
@@ -414,10 +442,16 @@
                 <span class="hint">
                   {s.lastError ? t('feed.sources.error', { detail: s.lastError }) : s.lastOk ? t('feed.sources.ok', { when: when(s.lastOk) }) : t('feed.sources.never')}
                   {#if s.source.connector === 'page-auto'}· {t('feed.page.read')}{/if}
+                  {#if readsWithBrowser(s.source)}· {t('feed.render.on')}{/if}
                 </span>
               </div>
               {#if confirmingSourceId !== s.source.id}
-                <button type="button" disabled={busy} aria-describedby={`source-title-${s.source.id}`} onclick={() => askToRemove(s.source.id)}>{t('feed.sources.remove')}</button>
+                <div class="row">
+                  {#if s.source.kind === 'page' && !inTauri}
+                    <button type="button" disabled={busy} aria-describedby={`source-title-${s.source.id}`} onclick={() => toggleReading(s.source)}>{readsWithBrowser(s.source) ? t('feed.render.disable') : t('feed.render.enable')}</button>
+                  {/if}
+                  <button type="button" disabled={busy} aria-describedby={`source-title-${s.source.id}`} onclick={() => askToRemove(s.source.id)}>{t('feed.sources.remove')}</button>
+                </div>
               {/if}
             </div>
             {#if confirmingSourceId === s.source.id}

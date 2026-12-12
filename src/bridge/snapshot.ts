@@ -40,3 +40,45 @@ export async function fetchRawDocument(max: number): Promise<RawFetch> {
     return { ok: false, reason: 'failed' };
   }
 }
+
+/**
+ * La foto de una página que se acaba de abrir para leerla (capa 6, ADR 0031): espera a que el
+ * JavaScript de la página termine de pintar y entonces toma el documento. Se inyecta en la pestaña
+ * como `snapshotDocument` (mismas reglas: no usa nada de fuera de la función), y devuelve una promesa.
+ *
+ * «Terminó de pintar» no se puede saber; se estima:
+ * - con `waitFor` (el selector de la entrada de una receta): cuando ya hay algo que lo cumple y el
+ *   documento lleva `quietMs` quieto;
+ * - sin él: cuando el documento lleva `quietMs` sin cambios.
+ * En ambos casos, a los `maxMs` se lee lo que haya: una página lenta da lo que alcanzó a pintar, y la
+ * receta o la lectura dirán si es poco. Un selector que el navegador no entiende no se espera.
+ */
+export function settleAndSnapshot(max: number, waitFor: string | null, quietMs: number, maxMs: number): Promise<Snapshot> {
+  return new Promise((resolve) => {
+    const started = Date.now();
+    let lastChange = started;
+    const observer = new MutationObserver(() => {
+      lastChange = Date.now();
+    });
+    observer.observe(document, { childList: true, subtree: true, attributes: true, characterData: true });
+    const present = (): boolean => {
+      if (!waitFor) return true;
+      try {
+        return document.querySelector(waitFor) !== null;
+      } catch {
+        return true;
+      }
+    };
+    const finish = () => {
+      observer.disconnect();
+      const html = document.documentElement.outerHTML;
+      resolve(html.length > max ? { ok: false, reason: 'too-large' } : { ok: true, url: location.href, title: document.title, html });
+    };
+    const tick = () => {
+      const now = Date.now();
+      if (now - started >= maxMs || (present() && now - lastChange >= quietMs)) finish();
+      else setTimeout(tick, 100);
+    };
+    setTimeout(tick, 100);
+  });
+}

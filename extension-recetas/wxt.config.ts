@@ -10,7 +10,9 @@
  * - `activeTab` + `scripting`: leer la pestaña actual solo cuando la persona pulsa el icono.
  * - `storage`: recordar la dirección de su Feed.
  * - `host_permissions` solo en este equipo (`localhost`, `127.0.0.1`): para hablar con la pestaña de su Feed.
- * No pide acceso a ningún otro sitio, ni observa la navegación.
+ * - `optional_host_permissions` para cualquier sitio web, **sin concederse**: la persona autoriza un sitio
+ *   a la vez, en la ventana de la extensión, cuando quiere que su Feed lo lea con su navegador (ADR 0031).
+ * No pide acceso a ningún otro sitio por su cuenta, ni observa la navegación.
  */
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'wxt';
@@ -28,7 +30,9 @@ export default defineConfig({
     description: 'Señala una entrada de la página que estás viendo y genera la receta para que tu Feed lea todas las demás.',
     permissions: ['activeTab', 'scripting', 'storage'],
     action: { default_title: 'Señalar una entrada de esta página' },
-    // `-m e2e` es solo para probar con un navegador automatizado, que no puede «pulsar el icono» y dar `activeTab`.
+    optional_host_permissions: ['http://*/*', 'https://*/*'],
+    // `-m e2e` es solo para probar con un navegador automatizado, que no puede «pulsar el icono» y dar `activeTab`
+    // ni aceptar el aviso de un permiso. `-m e2e-sin-permiso` es lo mismo pero sin conceder ningún sitio: prueba que se niega.
     host_permissions: [...LOCAL_PATTERNS, ...(mode === 'e2e' ? ['https://*/*'] : [])],
     // Solo para Firefox, que pide declarar qué datos recoge la extensión: ninguno; lo que lee se queda en el equipo (ADR 0030).
     // El `id` es provisional: se cambia por el definitivo al firmar para distribuir.

@@ -7,7 +7,12 @@
  *
  * Recibe lo que usa del navegador, en lugar de importarlo, para poder probarse en Node.
  */
-import { isInstanceOrigin, isPopupMessage, type BridgeAnswer, type BridgeWindow } from './protocol';
+import type { ExtensionResponse } from '../contracts';
+import { t } from '../app/i18n';
+import {
+  FROM_EXTENSION, isInstanceOrigin, isPopupMessage, isRequestEnvelope, parseRequest, parseResponse,
+  type AppRequestMessage, type BridgeAnswer, type BridgeWindow, type ResponseEnvelope,
+} from './protocol';
 import { relayOffer, type RelayOptions } from './relay';
 import { loadInstance, type KeyValueStore } from './settings';
 
@@ -19,7 +24,14 @@ export interface BridgeEnv {
   storage: KeyValueStore;
   window: BridgeWindow;
   relay?: RelayOptions;
+  /**
+   * Solo la extensión que atiende pedidos de la app (la de recetas, ADR 0031) lo da: le pasa la petición
+   * a su proceso de fondo y devuelve lo que este contesta. Sin esto, el puente solo reparte ofertas.
+   */
+  forwardRequest?(message: AppRequestMessage): Promise<unknown>;
 }
+
+const refusal = (message: string): ExtensionResponse => ({ type: 'error', error: { code: 'unavailable', url: '', message } });
 
 export function installBridge(env: BridgeEnv): void {
   env.onMessage((message, senderId, respond) => {
@@ -34,5 +46,31 @@ export function installBridge(env: BridgeEnv): void {
       respond(answer);
     })();
     return true; // la respuesta llega después
+  });
+
+  const { forwardRequest, window: win } = env;
+  if (!forwardRequest) return;
+  // El camino contrario: la app le escribe a su propia ventana y este script recoge lo que cumple tres
+  // cosas (viene de esta ventana, con el origen de esta página y con el sobre de la app). Lo demás se
+  // ignora sin contestar, y si la pestaña no es la instancia configurada, también.
+  win.addEventListener('message', (event: MessageEvent) => {
+    if (event.source !== (win as unknown) || event.origin !== win.location.origin) return;
+    const envelope: unknown = event.data;
+    if (!isRequestEnvelope(envelope)) return;
+    void (async () => {
+      if (!isInstanceOrigin(win.location.origin, await loadInstance(env.storage))) return;
+      const request = parseRequest(envelope.request);
+      let response: ExtensionResponse;
+      if (!request) response = refusal(t('render.error.unsupported'));
+      else {
+        try {
+          response = parseResponse(await forwardRequest({ rz: FROM_EXTENSION, type: 'app-request', request })) ?? refusal(t('render.error.unsupported'));
+        } catch {
+          response = refusal(t('render.error.background'));
+        }
+      }
+      const reply: ResponseEnvelope = { rz: FROM_EXTENSION, id: envelope.id, response };
+      win.postMessage(reply, win.location.origin);
+    })();
   });
 }

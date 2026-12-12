@@ -19,7 +19,7 @@ import type { NodeId } from '../contracts';
 import { entryUrl } from './page-common';
 import { MIN_LISTING } from './page-listing';
 import { boundedText, countElements, extractRecipe, MAX_ELEMENTS, publicationDate, type Recipe } from './recipe-extract';
-import { parseRecipe, RecipeError } from './recipe-parse';
+import { parseRecipe, recipeText, RecipeError } from './recipe-parse';
 
 /** Atributo con el que quien señala marca el elemento elegido, en el HTML que le pasa a `inferRecipe`. */
 export const PICK_ATTRIBUTE = 'data-rz-pick';
@@ -286,7 +286,7 @@ export function inferRecipe(input: InferInput): InferOutput {
 
   const name = siteName(doc);
   const recipe: Recipe = { receta: 1, pagina: page.href, ...(name ? { titulo: name } : {}), entrada, campos };
-  const text = JSON.stringify(recipe, null, 2);
+  const text = recipeText(recipe);
   try {
     parseRecipe(text);
   } catch (error) {

@@ -18,6 +18,8 @@ export interface Recipe {
   receta: 1;
   pagina: string;
   titulo?: string;
+  /** `navegador`: la página se pinta con JavaScript y se lee con el navegador de la persona, por la extensión (ADR 0031). */
+  lectura?: 'navegador';
   entrada: string;
   campos: {
     titulo: string;

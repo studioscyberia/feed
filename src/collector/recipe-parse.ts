@@ -12,8 +12,10 @@ import { normalizeFeedUrl } from './url-policy';
 export type { Recipe };
 
 export const MAX_RECIPE_BYTES = 4 * 1024;
+/** Valor de `lectura` que pide leer la página con el navegador de la persona (capa 6, ADR 0031). */
+export const BROWSER_READING = 'navegador' as const;
 const MAX_SELECTOR_LENGTH = 200;
-const RECIPE_KEYS = ['receta', 'pagina', 'titulo', 'entrada', 'campos'];
+const RECIPE_KEYS = ['receta', 'pagina', 'titulo', 'lectura', 'entrada', 'campos'];
 const FIELD_KEYS = ['titulo', 'enlace', 'imagen', 'fecha', 'resumen'];
 const ATTRIBUTES = new Set(['href', 'src', 'datetime', 'title', 'alt', 'content', 'data-src']);
 const encoder = new TextEncoder();
@@ -82,6 +84,7 @@ export function parseRecipe(text: string): Recipe {
   if (!publicFeedUrl(pagina)) throw new RecipeError(t('feed.recipe.error.public-address'));
 
   const titulo = data.titulo === undefined ? undefined : requiredString(data.titulo, 'titulo');
+  if (data.lectura !== undefined && data.lectura !== BROWSER_READING) throw new RecipeError(t('feed.recipe.error.reading'));
   const doc = parse('');
   const entrada = validateSelector(data.entrada, 'entrada', doc, false);
   const fields = asObject(data.campos, 'campos', FIELD_KEYS);
@@ -92,8 +95,18 @@ export function parseRecipe(text: string): Recipe {
   for (const key of ['imagen', 'fecha', 'resumen'] as const) {
     if (fields[key] !== undefined) campos[key] = validateSelector(fields[key], 'campos.' + key, doc, true);
   }
-  const recipe: Recipe = { receta: 1, pagina, ...(titulo === undefined ? {} : { titulo }), entrada, campos };
+  const recipe: Recipe = { receta: 1, pagina, ...(titulo === undefined ? {} : { titulo }), ...(data.lectura === BROWSER_READING ? { lectura: BROWSER_READING } : {}), entrada, campos };
   // La URL normalizada puede crecer al codificar los caracteres Unicode de la ruta.
   checkRecipeSize(JSON.stringify(recipe));
   return recipe;
+}
+
+/**
+ * La receta como texto, con las claves en el orden en que se leen mejor. Es lo que se le ofrece a la
+ * app y lo que ve la persona en su formulario. `lectura` se pone o se quita aquí.
+ */
+export function recipeText(recipe: Recipe, reading?: typeof BROWSER_READING): string {
+  const { receta, pagina, titulo, entrada, campos } = recipe;
+  const lectura = reading ?? recipe.lectura;
+  return JSON.stringify({ receta, pagina, ...(titulo === undefined ? {} : { titulo }), ...(lectura ? { lectura } : {}), entrada, campos }, null, 2);
 }

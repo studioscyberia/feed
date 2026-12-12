@@ -8,6 +8,7 @@
   import { loadInstance } from '../../../src/bridge/settings';
   import type { RawFetch } from '../../../src/bridge/snapshot';
   import { PICK_ATTRIBUTE, type InferOutput } from '../../../src/collector/recipe-infer';
+  import { BROWSER_READING, recipeText } from '../../../src/collector/recipe-parse';
   import { defaultInferRunner } from '../../../src/collector/recipe-infer-runner';
   import { RecipeTimeoutError } from '../../../src/collector/worker-run';
   import { capturePage, type InjectApi } from '../../../src/picker/capture';
@@ -38,6 +39,10 @@
   let hover = $state<Box | null>(null);
   let marks = $state<Box[]>([]);
   let observer: ResizeObserver | undefined;
+  // Capa 6 (ADR 0031): leer la página con el navegador al actualizar. Pide un permiso, sitio por sitio.
+  let render = $state(false);
+  let granted = $state(false);
+  let permissionProblem = $state<string | null>(null);
 
   // Lo que se usa del navegador para encontrar la pestaña de la app y mandarle la oferta.
   const api: OfferApi = {
@@ -74,7 +79,38 @@
       return;
     }
     phase = { kind: 'ready', page: { url: capture.url, title: capture.title, srcdoc: previewDocument(capture.html, capture.url), raw: capture.raw } };
+    granted = await browser.permissions.contains({ origins: [pattern(capture.url)] }).catch(() => false);
   });
+
+  const pattern = (url: string) => `${new URL(url).origin}/*`;
+  const hostOf = (url: string) => new URL(url).host;
+  /** La receta que se enseña y se manda: con `lectura: navegador` si la persona lo pidió. */
+  const offerText = $derived(picked.kind === 'found' ? recipeText(picked.result.recipe, render ? BROWSER_READING : undefined) : '');
+
+  // El permiso se pide aquí, al pulsar: el navegador solo lo permite como respuesta directa a un gesto de la persona.
+  async function toggleRender() {
+    if (phase.kind !== 'ready') return;
+    permissionProblem = null;
+    if (render) {
+      render = false;
+      return;
+    }
+    if (!granted) granted = await browser.permissions.request({ origins: [pattern(phase.page.url)] }).catch(() => false);
+    if (!granted) {
+      permissionProblem = t('picker.render.denied');
+      return;
+    }
+    render = true;
+  }
+
+  async function revoke() {
+    if (phase.kind !== 'ready') return;
+    permissionProblem = null;
+    if (await browser.permissions.remove({ origins: [pattern(phase.page.url)] }).catch(() => false)) {
+      granted = false;
+      render = false;
+    }
+  }
 
   const boxOf = (element: Element): Box => {
     const rect = element.getBoundingClientRect();
@@ -170,7 +206,7 @@
 
   async function send() {
     if (picked.kind !== 'found' || sending) return;
-    const offer = parseOffer({ type: 'recipe', recipe: picked.result.text });
+    const offer = parseOffer({ type: 'recipe', recipe: offerText });
     if (!offer) {
       // La app solo lee sitios públicos: una dirección de la red local o una página de este equipo no se ofrece.
       outcome = 'not-public';
@@ -217,7 +253,9 @@
         {#if found.missing.length > 0}
           <p class="hint">{t('picker.missing', { fields: missingFields(found) })}</p>
         {/if}
-        {#if picked.verdict === null}
+        {#if render && phase.kind === 'ready'}
+          <p class="ok">{t('picker.verdict.browser', { host: hostOf(phase.page.url) })}</p>
+        {:else if picked.verdict === null}
           <p class="hint">{t('picker.verdict.checking')}</p>
         {:else if picked.verdict.kind === 'works'}
           <p class="ok">{t('picker.verdict.works', { count: picked.verdict.total })}</p>
@@ -228,9 +266,20 @@
         {:else}
           <p class="hint">{t('picker.verdict.unknown')}</p>
         {/if}
+        {#if phase.kind === 'ready'}
+          <div class="stack">
+            <button type="button" aria-pressed={render} aria-describedby="render-hint" onclick={toggleRender}>{t('picker.render.label')}</button>
+            <p id="render-hint" class="hint">{t('picker.render.hint', { host: hostOf(phase.page.url) })}</p>
+            {#if permissionProblem}<p class="error" role="alert">{permissionProblem}</p>{/if}
+            {#if granted}
+              <p class="hint">{t('picker.render.granted', { host: hostOf(phase.page.url) })}</p>
+              <div class="row"><button type="button" onclick={revoke}>{t('picker.render.revoke')}</button></div>
+            {/if}
+          </div>
+        {/if}
         <details>
           <summary>{t('picker.recipe')}</summary>
-          <pre>{found.text}</pre>
+          <pre>{offerText}</pre>
         </details>
       {/if}
 

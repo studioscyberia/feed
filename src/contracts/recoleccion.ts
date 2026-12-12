@@ -183,13 +183,30 @@ export type ExtensionRequest =
   | { type: 'ping' }
   | { type: 'fetch'; request: FetchRequest }
   /** La persona pulsó "guardar esta página" o "citar selección". */
-  | { type: 'capture'; mode: 'page' | 'selection' };
+  | { type: 'capture'; mode: 'page' | 'selection' }
+  /**
+   * La app pide leer una página con el navegador de la persona, ya pintada por su JavaScript (capa 6,
+   * ADR 0031). `waitFor` es un selector CSS que debe encontrarse antes de leer, si se conoce (la
+   * entrada de una receta).
+   */
+  | { type: 'render'; url: string; waitFor?: string };
 
 export type ExtensionResponse =
   | { type: 'pong'; version: string; allowedOrigin: string }
   | { type: 'fetched'; response: FetchResponse }
   | { type: 'captured'; item: SedimentItem; selection?: { exact: string; prefix?: string; suffix?: string } }
+  /** El documento de la pestaña que se abrió, tal como quedó: `finalUrl` es donde acabó tras las redirecciones. */
+  | { type: 'rendered'; finalUrl: string; html: string }
   | { type: 'error'; error: TransportError };
+
+/**
+ * Quien sabe leer una página pintada con JavaScript (la extensión, por el puente). El recolector lo usa
+ * para las fuentes que se leen con el navegador de la persona (`SourceNode.transports` empieza por
+ * `extension`). Falla con `TransportFailure` si no se pudo.
+ */
+export interface PageRenderer {
+  render(url: string, options?: { waitFor?: string }): Promise<{ finalUrl: string; html: string }>;
+}
 
 /**
  * Lo que la extensión le ofrece a la app cuando la persona pulsa «mandar a mi Feed» en su ventana

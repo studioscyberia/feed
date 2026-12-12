@@ -3,11 +3,11 @@
  * cómo se muestra. La interfaz llama a estas funciones y no a los paquetes del núcleo; así otra
  * superficie (el teléfono, una orden de terminal) pediría exactamente lo mismo.
  */
-import type { EditionNode, FragmentNode, IsoDateTime, LearningState, NodeBase, NodeId, QuoteNode, RecipeNode, SedimentItem, SourceNode, Store, Transport, Visibility, WriteOp } from '../contracts';
+import type { EditionNode, FragmentNode, IsoDateTime, LearningState, NodeBase, NodeId, PageRenderer, QuoteNode, RecipeNode, SedimentItem, SourceNode, Store, Transport, Visibility, WriteOp } from '../contracts';
 import { codec, storedFrom } from '../core/codec';
 import { newNodeId } from '../core/ids';
 import { makeRetain, touch } from '../core/territory';
-import { expireSediment, makeCollector, newSource, readSediment, readSources, readStoredSources, statePath } from '../collector/collector';
+import { expireSediment, makeCollector, newSource, readSediment, readSources, readStoredSources, readsWithBrowser, statePath, transportsFor } from '../collector/collector';
 import { pageRecipe, parseRecipe } from '../collector/recipe';
 import { normalizeFeedUrl, sameFeedAddress } from '../collector/url-policy';
 import { defaultLenses, fold, refKey, territoryOf } from '../feed/fold';
@@ -36,11 +36,28 @@ export async function addRecipeSource(store: Store, recipeText: string, now: Iso
     ...newSource(newNodeId(), recipe.pagina, recipe.titulo, now),
     kind: 'page',
     connector: pageRecipe.id,
+    // Una receta que dice `lectura: navegador` se lee con la extensión (ADR 0031).
+    transports: transportsFor(recipe.lectura === 'navegador'),
     params: { recipe: JSON.stringify(recipe) },
   };
   const stored = storedFrom(source);
   await putFile(store, stored.path, codec.serialize(stored));
   return source;
+}
+
+/**
+ * Cambia cómo se lee una fuente de página: con el navegador de la persona, por la extensión (capa 6,
+ * ADR 0031), o descargándola como siempre. Solo cambia a qué transporte se le pide primero; la fuente,
+ * sus entradas y su estado quedan como están. Devuelve la fuente ya cambiada.
+ */
+export async function setSourceReading(store: Store, id: NodeId, browser: boolean, now: IsoDateTime): Promise<SourceNode> {
+  const stored = (await readStoredSources(store)).find((entry) => entry.node.id === id);
+  if (!stored) throw new Error('No se encontró esa fuente.');
+  if (stored.node.kind !== 'page') throw new Error('Solo las fuentes que se leen por su página pueden leerse con el navegador.');
+  if (readsWithBrowser(stored.node) === browser) return stored.node;
+  const node: SourceNode = { ...stored.node, transports: transportsFor(browser), updated: now };
+  await putFile(store, stored.path, codec.serialize({ ...stored, node }));
+  return node;
 }
 
 export async function removeSource(store: Store, id: NodeId): Promise<void> {
@@ -57,9 +74,9 @@ export async function removeSource(store: Store, id: NodeId): Promise<void> {
   if (failed) throw new Error(failed.message);
 }
 
-export async function refresh(store: Store, transport: Transport, now: IsoDateTime, only?: NodeId[]) {
+export async function refresh(store: Store, transport: Transport, now: IsoDateTime, only?: NodeId[], render?: PageRenderer) {
   const days = await readDecayDays(store);
-  const report = await makeCollector({ transport }).run(store, { now, budget: { maxRequests: 50, maxMs: 60_000, perHostConcurrency: 1 }, ...(only ? { only } : {}) });
+  const report = await makeCollector({ transport, ...(render ? { render } : {}) }).run(store, { now, budget: { maxRequests: 50, maxMs: 60_000, perHostConcurrency: 1 }, ...(only ? { only } : {}) });
   report.expired = days === null ? 0 : await expireSediment(store, now, days);
   return report;
 }

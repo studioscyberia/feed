@@ -7,7 +7,7 @@
  * El camino de una oferta: ventana de la extensión → script puente dentro de la pestaña de la app
  * (`window.postMessage`) → la app. La respuesta vuelve por el mismo camino.
  */
-import type { ExtensionOffer, ExtensionOfferResult } from '../contracts';
+import type { ExtensionOffer, ExtensionOfferResult, ExtensionRequest, ExtensionResponse, TransportErrorCode } from '../contracts';
 import { publicFeedUrl } from '../collector/feed-common';
 import { MAX_RECIPE_BYTES } from '../collector/recipe-parse';
 
@@ -60,6 +60,40 @@ export interface ResultEnvelope {
   id: string;
   result: ExtensionOfferResult;
 }
+
+/**
+ * Lo que la app le pide a la extensión (el camino contrario al de las ofertas, ADR 0031): la app le
+ * escribe a su propia ventana, el script puente de la extensión lo recoge y se lo pasa a su proceso de
+ * fondo, y la respuesta vuelve por el mismo camino. Los sobres llevan la marca de quien los escribe.
+ */
+export interface RequestEnvelope {
+  rz: typeof FROM_APP;
+  id: string;
+  request: ExtensionRequest;
+}
+
+export interface ResponseEnvelope {
+  rz: typeof FROM_EXTENSION;
+  id: string;
+  response: ExtensionResponse;
+}
+
+/** Lo que el script puente le manda al proceso de fondo de la extensión: la petición de la app, con su marca. */
+export interface AppRequestMessage {
+  rz: typeof FROM_EXTENSION;
+  type: 'app-request';
+  request: ExtensionRequest;
+}
+
+/** Lo que la extensión contesta cuando la app calló o no es de confianza. */
+export type AppAnswer = ExtensionResponse | { type: 'silent' };
+
+/** Cuánto espera la app a que la extensión conteste a una pregunta rápida (¿estás ahí?). */
+export const PING_TIMEOUT_MS = BRIDGE_TIMEOUT_MS;
+/** Cuánto espera la app a que la extensión lea una página: el tope de la lectura más lo que espere en la cola. */
+export const RENDER_TIMEOUT_MS = 45_000;
+/** Selectores de espera: el mismo tope que los de una receta. */
+export const MAX_WAIT_SELECTOR = 200;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
@@ -151,4 +185,53 @@ export function sameAddress(a: string, b: string): boolean {
   } catch {
     return false;
   }
+}
+
+export function isRequestEnvelope(data: unknown): data is RequestEnvelope {
+  return isRecord(data) && data.rz === FROM_APP && typeof data.id === 'string' && isRecord(data.request);
+}
+
+export function isResponseEnvelope(data: unknown): data is ResponseEnvelope {
+  return isRecord(data) && data.rz === FROM_EXTENSION && typeof data.id === 'string' && isRecord(data.response);
+}
+
+export function isAppRequestMessage(data: unknown): data is AppRequestMessage {
+  return isRecord(data) && data.rz === FROM_EXTENSION && data.type === 'app-request' && isRecord(data.request);
+}
+
+/**
+ * Lo que la extensión de recetas sabe hacer por la app: contestar «aquí estoy» y leer una página.
+ * Lo demás que prevé el contrato (`fetch`, `capture`) no lo hace esta extensión y se rechaza. La
+ * dirección ha de ser de una página pública; quien lee comprueba además el permiso del sitio.
+ */
+export function parseRequest(data: unknown): ExtensionRequest | undefined {
+  if (!isRecord(data)) return undefined;
+  if (data.type === 'ping') return { type: 'ping' };
+  if (data.type !== 'render' || typeof data.url !== 'string') return undefined;
+  const page = publicFeedUrl(data.url);
+  if (!page) return undefined;
+  page.hash = '';
+  const { waitFor } = data;
+  if (waitFor === undefined) return { type: 'render', url: page.href };
+  if (typeof waitFor !== 'string' || waitFor.length === 0 || waitFor.length > MAX_WAIT_SELECTOR) return undefined;
+  return { type: 'render', url: page.href, waitFor };
+}
+
+const ERROR_CODES: readonly TransportErrorCode[] = ['cors', 'blocked', 'timeout', 'offline', 'too-large', 'unavailable'];
+
+/** La respuesta de la extensión, leída con el mismo cuidado: lo que cruza un puente es entrada externa. */
+export function parseResponse(data: unknown): ExtensionResponse | undefined {
+  if (!isRecord(data)) return undefined;
+  if (data.type === 'pong') {
+    return typeof data.version === 'string' && typeof data.allowedOrigin === 'string' ? { type: 'pong', version: data.version, allowedOrigin: data.allowedOrigin } : undefined;
+  }
+  if (data.type === 'rendered') {
+    return typeof data.finalUrl === 'string' && typeof data.html === 'string' ? { type: 'rendered', finalUrl: data.finalUrl, html: data.html } : undefined;
+  }
+  if (data.type === 'error' && isRecord(data.error)) {
+    const { code, url, message } = data.error;
+    if (typeof code !== 'string' || !ERROR_CODES.includes(code as TransportErrorCode) || typeof message !== 'string') return undefined;
+    return { type: 'error', error: { code: code as TransportErrorCode, url: typeof url === 'string' ? url : '', message } };
+  }
+  return undefined;
 }

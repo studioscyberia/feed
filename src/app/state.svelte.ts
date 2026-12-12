@@ -3,6 +3,7 @@
  * Todo lo que importa vive en la sesión del perfil; aquí solo está lo que la pantalla necesita.
  */
 import type { BackupStatus, Mark, WorldManifest } from '../contracts';
+import { makeExtensionRenderer } from '../bridge/extension-renderer';
 import { LocalCollectorTransport } from '../collector/transport';
 import { TauriTransport } from '../collector/tauri-transport';
 import { openFeedProfile, type ProfileSession } from '../profile/session';
@@ -16,6 +17,11 @@ export type FeedMode = 'list' | 'edition';
 
 export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 export const transport = inTauri ? new TauriTransport() : new LocalCollectorTransport('');
+/**
+ * Quien lee con el navegador de la persona, por la extensión (capa 6, ADR 0031). Solo existe en la
+ * versión web: la app de escritorio no tiene un puente a una extensión.
+ */
+export const renderer = typeof window !== 'undefined' && !inTauri ? makeExtensionRenderer(window) : undefined;
 export const nowIso = (): string => new Date().toISOString();
 
 class AppState {
