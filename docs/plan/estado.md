@@ -4,9 +4,28 @@ Dónde va el trabajo de `../prompt-plan-fable.md` y qué sigue. Las notas de cad
 
 Última actualización: 2026-11-16.
 
+## Capa 6: leer con tu navegador las páginas pintadas con JavaScript (12 de diciembre de 2026): construida, sin probar con el icono ni con la ventana real de permiso
+
+Encargo del usuario: eligió «capas 4 y 6, sin IA» (la 4 ya estaba hecha). Decisión D119, `arquitectura/adr/0031-leer-con-el-navegador-de-la-persona.md`. Código: `src/bridge/render-service.ts` (lo que hace la extensión), `src/bridge/extension-renderer.ts` y `ask-extension.ts` (lo que hace la app), `src/collector/rendered-transport.ts` (el recolector), `extension-recetas/entrypoints/background.ts` y `picker/Picker.svelte`. Realiza el transporte `extension` del ADR 0016.
+
+| Pieza | Estado |
+|---|---|
+| Protocolo: la app pide, la extensión comprueba (origen, permiso, dirección pública, destino final) | Hecha, con pruebas |
+| Fondo de la extensión: pestaña en segundo plano, espera a que se pinte, cierre siempre, una lectura a la vez, respiro por sitio | Hecha, con pruebas |
+| Permiso opcional por sitio, concedido y quitado desde la ventana de la extensión de recetas | Hecha; la ventana real del navegador **no** se vio |
+| Recolector: transporte por fuente, `robots.txt` por la vía de siempre, cada lectura cuenta como petición | Hecha, con pruebas |
+| Receta con `lectura: 'navegador'` y botón «Leer con mi navegador» por fuente en la app | Hecha |
+| Suite completa y `pnpm verify` | Pasan (993 pruebas) |
+| Prueba en Chromium con la extensión cargada (sitio pintado con JavaScript, apagar y encender, sin permiso, sin extensión, página rival) | Hecha con un navegador automatizado y sitios de mentira |
+| Prueba pulsando el icono en Chrome, con la ventana de permiso real, en Firefox y contra sitios reales | **No** |
+| Capa 5 (IA) | **No**: no se ha pedido |
+| Pieza tuya | `renderGapMs` (`docs/aprendizaje/pendientes.md`, 25) |
+
+Para probarla a mano: `pnpm start`, `pnpm ext:recetas:build` y carga `extension-recetas/.output/chrome-mv3`. En un sitio pintado con JavaScript, pulsa el icono, señala una entrada y activa «Leer esta página con mi navegador al actualizar» (el navegador te pedirá el permiso para ese sitio). Manda la receta, agrégala y mira cómo, al actualizar, se abre y se cierra una pestaña.
+
 ## Segunda extensión: señalar una entrada y generar la receta (8 de diciembre de 2026): construida, sin probar con el icono pulsado
 
-Encargo del usuario: «otra extensión para las otras capas». Decisión D118, `arquitectura/adr/0030-la-extension-de-recetas-senala-una-entrada.md`. Código: `extension-recetas/` (WXT), `src/picker/`, `src/collector/recipe-infer*.ts`. Construye la capa 4 (receta por sitio generada); la capa 6 (navegador real) y la 5 (IA) **no** se construyen (ver el ADR).
+Encargo del usuario: «otra extensión para las otras capas». Decisión D118, `arquitectura/adr/0030-la-extension-de-recetas-senala-una-entrada.md`. Código: `extension-recetas/` (WXT), `src/picker/`, `src/collector/recipe-infer*.ts`. Construye la capa 4 (receta por sitio generada). La capa 6 (navegador real) se construyó después (sección siguiente); la 5 (IA) no se ha pedido.
 
 | Pieza | Estado |
 |---|---|
@@ -17,7 +36,7 @@ Encargo del usuario: «otra extensión para las otras capas». Decisión D118, `
 | Construcción para Chromium (`pnpm ext:recetas:build`) y Firefox (`pnpm ext:recetas:build:firefox`, manifiesto 3) | Hecha; Firefox sin probar |
 | Prueba en Chromium con la extensión cargada (sitio servido completo, sitio pintado con JavaScript, señalar algo que no es lista, sin app, las dos extensiones a la vez) | Hecha con un navegador automatizado y sitios de mentira |
 | Prueba pulsando el icono en Chrome, y en Firefox, y contra sitios reales | **No** |
-| Capa 6 (leer con un navegador real, también al actualizar) | **No**: espera la confirmación del usuario |
+| Capa 6 (leer con un navegador real, también al actualizar) | Hecha después, al confirmarla el usuario (sección siguiente) |
 | Pieza tuya | `isStableClass` (`docs/aprendizaje/pendientes.md`, 24) |
 
 Para probarla a mano: `pnpm start`, `pnpm ext:recetas:build`, y en `chrome://extensions` (modo de desarrollador) «Cargar descomprimida» sobre `extension-recetas/.output/chrome-mv3`. Abre tu Feed en `http://localhost:4173`, ve a un sitio sin feed y pulsa el icono.

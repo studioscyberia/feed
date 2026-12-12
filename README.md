@@ -58,6 +58,16 @@ pnpm ext:recetas:build:firefox    # Firefox: extension-recetas/.output/firefox-m
 
 Cada extensión recuerda por separado la dirección de tu Feed: si usas otro puerto, cámbialo en las dos («Dirección de tu Feed»). Probada en Chromium automatizado; falta probarla con el icono pulsado a mano, en Firefox y en sitios reales (`docs/plan/estado.md`).
 
+### Leer con tu navegador las páginas que se pintan con JavaScript
+
+Algunos sitios entregan una página vacía y escriben las entradas después con JavaScript; tu Feed, que descarga sin correr scripts, no las ve. Para esos sitios, la extensión de recetas puede leer la página **con tu navegador** cada vez que actualizas (ADR 0031).
+
+1. Con la extensión de recetas, ve al sitio, pulsa el icono y señala una entrada. Activa **Leer esta página con mi navegador al actualizar**: el navegador te pedirá permiso para *ese* sitio, y solo para ese. Puedes quitarlo con **Quitar el permiso**.
+2. Manda la receta a tu Feed y agrégala. En la fuente, **Leer con mi navegador** / **Leer sin mi navegador** lo enciende o lo apaga cuando quieras.
+3. Al actualizar, la extensión abre el sitio un momento en una pestaña en segundo plano, lee la página ya pintada y cierra la pestaña. Tu navegador y tu Feed deben estar abiertos.
+
+Tres cosas que conviene saber: la página se pide **con tus cookies y tu sesión** (si estás conectada al sitio, se lee lo que tú ves); la extensión lee de una en una y espera unos segundos entre dos lecturas del mismo sitio (`renderGapMs`, una pieza tuya); y una lista que el sitio pinta por tandas muy espaciadas puede leerse incompleta. Probada en Chromium automatizado; falta la ventana de permiso real, Firefox y sitios reales (`docs/plan/estado.md`).
+
 ## Comprobar
 
 ```bash
