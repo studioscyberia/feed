@@ -19,5 +19,6 @@ Orden sugerido: de lo que más te enseña del proyecto a lo menos.
 | 11 | `src/stores/bundle.ts` · `DEFAULT_LIMITS` | Los tres límites de la revisión de entrada. | 20 000 archivos, 200 MB en total, 50 MB por archivo. |
 | 13 | `src/contracts/datos.ts` · `OfferContact` | Cómo se contacta a quien ofrece un servicio o un producto. Es lo único que une mirar con tratar (D108), y todo lo que lleve es público. | Solo una dirección web con un texto opcional. ¿Caben el correo, la mensajería, un enlace de pago de la persona? |
 | 12 | `src/contracts/perfil.ts` · `LAYOUT` | Los nombres de las carpetas del perfil (ya existía como `TODO(human)` del diseño). | En inglés, como pediste. Cambiarlos tras M0 exige migración. |
+| 14 | `src/world/skin.ts` · `lightHue(hue)` | El tono de la «segunda luz» de la piel Micelio a partir del tono de tu color: hilos, rótulos «Aparece porque» y avisos de guardado. | Gira 70 grados el tono (un verde da un azul violáceo). ¿Análoga, complementaria o el mismo tono? `deriveSkin` se ocupa de que se lea. |
 
 No hay notas en `docs/aprendizaje/<tarea>.md` todavía: las crearás al reescribir cada pieza.

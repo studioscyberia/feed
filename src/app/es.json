@@ -1,6 +1,8 @@
 {
   "app.name": "Feed rizomático",
   "app.skip": "Saltar al contenido",
+  "skin.sober": "Modo sobrio",
+  "skin.sober.hint": "Quita los brillos, los hilos y las esquinas. Solo texto y color.",
   "app.unsaved.leave": "Tienes cambios sin guardar en una maleta.",
 
   "door.title": "Tu mundo, en un archivo que llevas contigo",

@@ -62,26 +62,44 @@
     return () => window.removeEventListener('beforeunload', warn);
   });
 
-  // El diseño de la persona viste su propia app: el color es la materia (D44).
-  const style = $derived(`--ground:${app.colors.ground};--ink:${app.colors.ink};--accent:${app.colors.accent};--muted:${app.colors.muted}`);
+  // El color de la persona viste su propia app (D44, D112). Las variables van sobre <html> para que el fondo
+  // de toda la página, y no solo el de `.shell`, siga a la piel; `data-skin` enciende o apaga los adornos.
+  const cssVars = {
+    ground: '--ground', surf: '--surf', line: '--line', edge: '--edge', ink: '--ink', muted: '--muted',
+    accent: '--accent', light: '--light', onAccent: '--on-accent', danger: '--danger',
+  } as const;
+  $effect(() => {
+    const root = document.documentElement;
+    for (const [key, name] of Object.entries(cssVars)) root.style.setProperty(name, app.skin[key as keyof typeof cssVars]);
+    root.dataset.skin = app.sober ? 'sober' : 'micelio';
+  });
 </script>
 
-<div class="shell" {style}>
+<div class="shell">
   <a class="skip" href="#main">{t('app.skip')}</a>
 
   <header class="top">
-    <strong class="brand">{app.session ? app.title || t('app.name') : t('app.name')}</strong>
+    <strong class="brand">
+      <svg class="mark" width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+        <path d="M16 29V15M16 15C16 9 11 7 6 6M16 15c0-5 5-7 10-8M16 22c-4-1-7-4-9-8M16 22c4-1 7-4 9-8" />
+        <circle cx="6" cy="6" r="2" fill="currentColor" />
+        <circle cx="26" cy="7" r="2" fill="currentColor" />
+        <circle cx="16" cy="29" r="1.6" fill="currentColor" />
+      </svg>
+      {app.session ? app.title || t('app.name') : t('app.name')}
+    </strong>
 
-    {#if app.session && !app.words}
-      <div class="status-bar">
+    <div class="status-bar">
+      {#if app.session && !app.words}
         <span class="backup" role="status" data-state={app.backup?.state}>
-          <span aria-hidden="true">{app.backup?.state === 'safe' ? '●' : '◐'}</span>
+          <i class="ring" aria-hidden="true"></i>
           {app.backup?.state === 'safe' ? t('backup.safe') : t('backup.pending')}
         </span>
         <button onclick={save}>{t('backup.save')}</button>
         <button onclick={requestClose}>{t('backup.close')}</button>
-      </div>
-    {/if}
+      {/if}
+      <button class="toggle" aria-pressed={app.sober} title={t('skin.sober.hint')} onclick={() => (app.sober = !app.sober)}>{t('skin.sober')}</button>
+    </div>
   </header>
 
   {#if app.session && !app.words}
@@ -126,22 +144,35 @@
 </div>
 
 <style>
-  .shell { min-height: 100vh; background: var(--ground); color: var(--ink); }
+  .shell { min-height: 100vh; }
   .skip { position: absolute; left: -999px; }
-  .skip:focus { left: 0.5rem; top: 0.5rem; z-index: 10; background: var(--ground); padding: 0.5rem 1rem; }
-  .top { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; justify-content: space-between; padding: 0.8rem 1rem; border-bottom: 2px solid var(--muted); }
-  .brand { font: 700 1.2rem var(--display); color: var(--accent); }
+  .skip:focus { left: 0.5rem; top: 0.5rem; z-index: 10; background: var(--surf); padding: 0.5rem 1rem; }
+  .top { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; justify-content: space-between; padding: 0.8rem 1.2rem; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--surf) 80%, transparent); }
+  .brand { display: flex; align-items: center; gap: 0.6rem; font: 700 1.2rem/1.2 var(--display); letter-spacing: -0.01em; color: var(--accent); }
   .status-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
-  .backup { font-size: 0.95rem; font-weight: 600; }
+  .backup { display: inline-flex; align-items: center; gap: 0.5rem; margin-right: 0.3rem; font: 500 0.8125rem/1.2 var(--mono); color: var(--muted); }
+  .ring { width: 0.7rem; height: 0.7rem; border-radius: 50%; border: 1.5px solid var(--light); background: conic-gradient(var(--light) 0 50%, transparent 0); }
   .backup[data-state='safe'] { color: var(--ink); }
-  .tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.6rem 1rem 0; }
-  .tab { border-radius: 0.5rem 0.5rem 0 0; border-bottom: 3px solid transparent; background: transparent; }
-  .tab[aria-current='page'] { border-bottom-color: var(--accent); font-weight: 700; }
-  .term { color: var(--muted); font-size: 0.85em; margin-left: 0.25em; }
-  main { max-width: 46rem; margin: 0 auto; padding: 1.2rem 1rem 3rem; }
-  .banner { padding: 0.7rem 1rem; margin-bottom: 1rem; border-left: 5px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .backup[data-state='safe'] .ring { background: var(--light); }
+  .toggle { min-height: 2.75rem; font-weight: 500; color: var(--muted); }
+  .toggle[aria-pressed='true'] { color: var(--ink); border-color: var(--light); }
+  .tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.4rem 1.2rem 0; border-bottom: 1px solid var(--line); }
+  .tab { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: 0 1rem; font-weight: 500; color: var(--muted); }
+  .tab:hover { border-color: transparent; box-shadow: none; color: var(--ink); }
+  .tab[aria-current='page'], .tab[aria-current='page']:hover { color: var(--ink); border-bottom-color: var(--accent); }
+  .term { font: 400 0.75rem var(--mono); margin-left: 0.25em; }
+  main { max-width: 46rem; margin: 0 auto; padding: 1.4rem 1.2rem 3.5rem; }
+  .banner { padding: 0.7rem 1rem; margin-bottom: 1rem; border: 1px dashed var(--edge); border-radius: 0.25rem 0.9rem 0.25rem 0.9rem; background: color-mix(in srgb, var(--light) 8%, transparent); }
   .banner p { margin: 0; }
   .volatile { margin: 0 0 0.8rem; }
-  .ok { font-weight: 600; margin: 0 0 0.8rem; }
-  .closing { padding: 0.9rem 1rem; margin-bottom: 1rem; border: 2px solid var(--accent); border-radius: 0.6rem; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  .ok { margin: 0 0 0.8rem; }
+  @media (max-width: 420px) {
+    .top { padding: 0.7rem 0.8rem; gap: 0.5rem 0.6rem; }
+    .brand { font-size: 1.05rem; gap: 0.45rem; }
+    .toggle { padding: 0.45rem 0.7rem; font-size: 0.85rem; }
+    .tabs { padding: 0.3rem 0.4rem 0; }
+    .tab { padding: 0 0.7rem; }
+    main { padding: 1.1rem 0.9rem 3rem; }
+  }
+  .closing { padding: 0.9rem 1rem; margin-bottom: 1rem; border: 1px solid var(--accent); border-radius: 0.25rem 1rem 0.25rem 1rem; background: var(--surf); }
 </style>

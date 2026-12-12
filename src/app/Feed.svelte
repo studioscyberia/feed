@@ -134,7 +134,7 @@
     {:else}
       <ul class="plain">
         {#each states as s (s.source.id)}
-          <li>
+          <li class="src">
             <strong>{s.source.title}</strong>
             <span class="hint">
               {s.lastError ? t('feed.sources.error', { detail: s.lastError }) : s.lastOk ? t('feed.sources.ok', { when: when(s.lastOk) }) : t('feed.sources.never')}
@@ -156,6 +156,11 @@
       {#if lensEntries.length === 0}
         <p class="hint">{states.length === 0 ? t('feed.edition.empty') : t('feed.edition.allretained')}</p>
       {/if}
+      <div class="trail">
+        <!-- El hilo: une las entradas de la edición. Es adorno: el modo sobrio lo apaga (D112). -->
+        <svg class="vine" viewBox="0 0 24 1000" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M12 0C2 90 22 170 12 260S2 430 12 520 22 690 12 780 2 900 12 1000" />
+        </svg>
       <ol class="plain editions">
         {#each view.edition.blocks as block}
           {#if block.kind === 'lens'}
@@ -188,21 +193,44 @@
           {/if}
         {/each}
       </ol>
+      </div>
     {/if}
   </section>
 </section>
 
 <style>
-  .editions { display: grid; gap: 1rem; margin-top: 0.8rem; }
-  .entry { padding: 1rem; border: 2px solid var(--muted); border-radius: 0.6rem; }
-  .entry h3 { margin: 0 0 0.2rem; font: 700 1.15rem var(--display); }
-  .entry p { margin: 0.35rem 0; }
-  .meta { color: var(--muted); font-size: 0.9rem; }
-  .interval { padding: 0.9rem 1rem; border: 2px dashed var(--muted); border-radius: 0.6rem; }
-  .interval h3 { margin: 0; font: 600 1rem var(--display); color: var(--muted); }
+  .trail { position: relative; margin-top: 0.8rem; }
+  .vine { position: absolute; left: 0; top: 0.6rem; width: 1.5rem; height: calc(100% - 1.2rem); overflow: visible; opacity: var(--orn); pointer-events: none; }
+  .vine path { fill: none; stroke: var(--light); stroke-width: 1.5; opacity: 0.8; vector-effect: non-scaling-stroke; }
+  .editions { display: grid; gap: 1.1rem; padding-left: 2.6rem; position: relative; }
+  .entry, .interval { position: relative; padding: 1.1rem 1.25rem 1.25rem; border-radius: 0.25rem 1.1rem 0.25rem 1.1rem; }
+  /* El nodo del hilo, junto a cada entrada. */
+  .entry::before, .interval::before { content: ''; position: absolute; left: -2.25rem; top: 1.5rem; width: 0.75rem; height: 0.75rem; border-radius: 50%; background: var(--ground); border: 1.5px solid var(--light); }
+  .entry { background: var(--surf); border: 1px solid var(--line); display: grid; gap: 0.5rem; }
+  /* La esquina «de circuito»: adorno que se apaga con --orn. */
+  .entry::after { content: ''; position: absolute; top: 0.45rem; left: 0.45rem; width: 0.9rem; height: 0.9rem; border-left: 1px solid var(--accent); border-top: 1px solid var(--accent); opacity: calc(0.5 * var(--orn)); pointer-events: none; }
+  .entry:hover, .entry:focus-within { border-color: var(--edge); box-shadow: 0 0 1.9rem -0.8rem color-mix(in srgb, var(--accent) calc(100% * var(--orn)), transparent); }
+  .entry h3 { margin: 0; }
+  .entry p { margin: 0; }
+  .meta { color: var(--muted); font: 400 0.78rem/1.5 var(--mono); }
+  .interval { border: 1px dashed var(--edge); display: grid; gap: 0.3rem; background: color-mix(in srgb, var(--light) 6%, transparent); }
+  .interval::before { background: var(--light); }
+  .interval h3 { margin: 0; font: 500 0.95rem var(--display); color: var(--light); }
+  .interval p { margin: 0; }
   .between { justify-content: space-between; align-items: center; }
-  details.panel { border: 2px solid var(--muted); border-radius: 0.6rem; padding: 0.7rem 1rem; }
-  details.panel summary { font: 700 1.05rem var(--display); cursor: pointer; min-height: 1.8rem; }
+  details.panel { border: 1px solid var(--line); border-radius: 0.25rem 0.9rem 0.25rem 0.9rem; padding: 0 1rem; background: var(--surf); }
+  details.panel[open] { padding-bottom: 1rem; }
+  details.panel summary { font: 600 1rem var(--display); cursor: pointer; min-height: 3rem; display: flex; align-items: center; }
+  details.panel summary::after { content: '+'; margin-left: auto; font: 400 1.5rem/1 var(--body); color: var(--muted); }
+  details.panel[open] summary::after { content: '\2212'; }
   .status { min-height: 1.5rem; }
-  .ok { color: var(--ink); font-weight: 600; }
+  .src { display: flex; flex-wrap: wrap; gap: 0.1rem 0.8rem; align-items: baseline; }
+  .src .hint { margin: 0; }
+  /* En móvil el hilo se estrecha para que las tarjetas ganen ancho. */
+  @media (max-width: 420px) {
+    .vine { width: 1rem; }
+    .editions { padding-left: 1.5rem; gap: 0.9rem; }
+    .entry::before, .interval::before { left: -1.375rem; }
+    .entry, .interval { padding: 1rem 1rem 1.1rem; }
+  }
 </style>

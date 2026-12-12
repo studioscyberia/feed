@@ -18,6 +18,11 @@
   const colors = $derived(deriveTokens({ kind: 'color', value: color }).colors);
   const strength = $derived(passphraseStrength(pass));
 
+  // La app se viste con el color que vas eligiendo: mira cómo cambia su luz antes de crear nada (D44, D112).
+  $effect(() => {
+    app.previewColor(mode === 'create' ? color : DEFAULT_COLOR);
+  });
+
   function go(next: typeof mode) {
     mode = next;
     error = null;
@@ -143,11 +148,12 @@
   .door { max-width: 36rem; margin: 0 auto; }
   .lead { font-size: 1.05rem; }
   .choices { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); margin-top: 1.5rem; }
-  .card { display: grid; gap: 0.35rem; text-align: left; padding: 1.1rem; min-height: 6rem; border: 2px solid var(--accent); border-radius: 0.6rem; background: transparent; color: var(--ink); cursor: pointer; font: inherit; }
+  .card { display: grid; gap: 0.35rem; text-align: left; padding: 1.1rem; min-height: 6rem; border: 1px solid var(--line); border-radius: 0.25rem 1.1rem 0.25rem 1.1rem; background: var(--surf); color: var(--ink); cursor: pointer; font: inherit; }
   .card strong { color: var(--accent); font: 700 1.15rem var(--display); }
-  .card:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
-  .color { width: 6rem; height: 3.2rem; padding: 0.15rem; border: 2px solid var(--muted); border-radius: 0.4rem; background: transparent; cursor: pointer; }
-  .preview { display: grid; gap: 0.25rem; padding: 1rem; border: 2px solid; border-radius: 0.6rem; }
+  .card:hover { border-color: var(--accent); }
+  .color { width: 6rem; height: 3.2rem; padding: 0.2rem; border: 1px solid var(--edge); border-radius: 0.25rem 0.65rem 0.25rem 0.65rem; background: var(--surf); cursor: pointer; }
+  /* La vista previa muestra la página publicada (clara, D77): lleva sus propios colores en línea. */
+  .preview { display: grid; gap: 0.25rem; padding: 1rem; border: 1px solid; border-radius: 0.25rem 1rem 0.25rem 1rem; }
   .preview strong { font: 700 1.3rem var(--display); }
   .warn { color: var(--ink); font-weight: 600; min-height: 1.4em; }
 </style>

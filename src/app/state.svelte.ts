@@ -2,12 +2,15 @@
  * Estado de la app. La app es una puerta (D63): no guarda nada de nadie fuera de esta pestaña.
  * Todo lo que importa vive en la sesión del perfil; aquí solo está lo que la pantalla necesita.
  */
-import type { BackupStatus, Mark, WorldManifest } from '../contracts';
+import type { BackupStatus, WorldManifest } from '../contracts';
 import { LocalCollectorTransport } from '../collector/transport';
 import { ProfileSession } from '../profile/session';
-import { deriveTokens, DEFAULT_COLOR } from '../world/tokens';
+import { DEFAULT_SKIN, deriveSkin, type Skin } from '../world/skin';
 
 export type View = 'feed' | 'territory' | 'publish';
+
+const prefersCalm = (): boolean =>
+  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce), (prefers-contrast: more)').matches;
 
 export const transport = new LocalCollectorTransport('');
 export const nowIso = (): string => new Date().toISOString();
@@ -20,7 +23,13 @@ class AppState {
   /** Las 24 palabras, solo justo después de crear el perfil. */
   words = $state<string[] | null>(null);
   flash = $state<string | null>(null);
-  colors = $state(deriveTokens({ kind: 'color', value: DEFAULT_COLOR } as Mark).colors);
+  /** La piel de la app: sale del color de la persona (D44, D112). */
+  skin = $state<Skin>(DEFAULT_SKIN);
+  /**
+   * Modo sobrio: sin brillos, hilos ni esquinas (D112). Arranca encendido si el sistema pide menos movimiento
+   * o más contraste; la persona lo cambia en esta sesión. No se guarda: la app no guarda nada fuera de la pestaña (D63).
+   */
+  sober = $state(prefersCalm());
   title = $state('');
 
   backup = $derived.by<BackupStatus | null>(() => {
@@ -33,6 +42,11 @@ class AppState {
     void this.tick;
     return this.session?.signer != null;
   });
+
+  /** Vista previa en vivo mientras se elige el color, antes de que exista el perfil. */
+  previewColor(value: string): void {
+    this.skin = deriveSkin({ kind: 'color', value });
+  }
 
   bump(): void {
     this.tick += 1;
@@ -50,7 +64,7 @@ class AppState {
     const raw = await session.store.read('world/world.json');
     if (raw) {
       const world = JSON.parse(new TextDecoder().decode(raw)) as WorldManifest;
-      this.colors = world.tokens.colors;
+      this.skin = deriveSkin(world.mark);
       this.title = world.tokens.title ?? '';
     }
     this.bump();
@@ -61,7 +75,7 @@ class AppState {
     this.session = null;
     this.words = null;
     this.flash = null;
-    this.colors = deriveTokens({ kind: 'color', value: DEFAULT_COLOR }).colors;
+    this.skin = DEFAULT_SKIN;
     this.title = '';
     this.bump();
   }
