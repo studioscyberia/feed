@@ -10,11 +10,9 @@ El proyecto está en construcción y el trabajo avanza en varias líneas a la ve
 
 | Línea | Qué tiene |
 |---|---|
-| `main` | El diseño completo (`docs/`) y la primera app web: crear tu mundo, leer fuentes RSS y Atom, retener, guardar tu maleta `.mundo` y publicar tu página como carpeta estática. Es lo que describe el resto de este README. |
-| `proto/tauri-shell` | La app más avanzada: la lista cronológica como vista principal, miniaturas, descubrimiento de feeds, **recetas** para leer páginas sin feed (`src/collector/`) y un prototipo de **app de escritorio con Tauri 2**. Todavía no está en `main`. |
-| PR #5, #1, #2, #6 y #7 (apilados sobre esa línea) | #5 trae `main` a `proto/tauri-shell`; #1 y #2 cubren con pruebas y completan el plazo de las recetas y el tope de tiempo de «Actualizar»; #6 guarda el feed solo en el navegador (OPFS); #7 lee páginas sin feed y las ofrece desde dos extensiones de navegador, con lectura con tu navegador para las páginas pintadas con JavaScript. El README de la rama de #7 (`claude/project-thread-pvbgdp`) explica cómo abrir esa línea y cargar las extensiones. |
-| PR #3 y #4 | Notas de la verificación de Tauri en Linux y comprobaciones automáticas (CI) en cada PR. Son independientes. |
-| PR #8 | La piel visual «Micelio» de la interfaz, sobre `main`. |
+| `main` | El diseño completo (`docs/`) y la app: crear tu mundo; leer fuentes RSS, Atom y JSON Feed en una **lista cronológica** con miniaturas; descubrir el feed de un sitio; **recetas** para leer páginas sin feed (`src/collector/`); guardado automático en el navegador (OPFS); retener; guardar tu maleta `.mundo`; publicar tu página como carpeta estática; y un prototipo de **app de escritorio con Tauri 2** (`src-tauri/`, notas en `docs/prototipos/tauri/NOTAS.md`). Hay comprobaciones automáticas (CI) en cada PR. Es lo que describe el resto de este README. |
+| PR #7 (borrador) | Leer páginas sin feed y ofrecerlas desde dos extensiones de navegador, con lectura con tu navegador para las páginas pintadas con JavaScript. Su rama (`claude/project-thread-pvbgdp`) trae un README que explica cómo cargar las extensiones. |
+| PR #8 (borrador) | La piel visual «Micelio» de la interfaz. |
 
 Lo que no está unido todavía no está descrito en las secciones de abajo: esas se refieren a `main`.
 
@@ -41,9 +39,9 @@ Para desarrollar con recarga en vivo: `pnpm dev`.
 ## El recorrido
 
 1. **Crear mi mundo**: elige un color, una frase y anota las 24 palabras de rescate.
-2. **Mi edición** → agrega la dirección de un feed RSS o Atom (o usa «Probar con una fuente de ejemplo», que no necesita internet). Cada entrada dice por qué aparece.
+2. **Mi feed** → «Agregar una fuente»: la dirección de un feed RSS, Atom o JSON Feed (o usa «Probar con una fuente de ejemplo», que no necesita internet). Las entradas aparecen en una lista cronológica; la edición es una vista opcional y cada entrada dice por qué aparece.
 3. **Retener** lo que quieras conservar: pasa a «Lo que retuve» y ya no caduca.
-4. **Guardar maleta** (o **Cerrar** → *Guardar y cerrar*): se descarga un archivo `.mundo`. **Tu perfil vive solo en la pestaña hasta que lo guardes.**
+4. **Guardar maleta** (o **Cerrar** → *Guardar y cerrar*): se descarga un archivo `.mundo`. En un navegador con OPFS, tus fuentes se guardan solas en la carpeta privada del navegador (una sola pestaña guarda), pero «borrar datos del sitio» las elimina: guarda una copia de vez en cuando. Sin OPFS, **tu perfil vive solo en la pestaña hasta que lo guardes.**
 5. **Abrir mi maleta** con ese archivo. Entras sin tu llave: puedes leer y retener.
 6. En «Lo que retuve», **Hacer público**. En «Publicar», escribe tu frase y **Descargar mi mundo (.zip)**: es una carpeta de archivos estáticos con tu página; súbela donde quieras.
 
