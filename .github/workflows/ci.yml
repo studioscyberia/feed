@@ -99,10 +99,34 @@ jobs:
       - name: Aceptar las licencias del SDK de Android
         # Gradle descarga solo las piezas del SDK que falten, pero solo si las licencias están aceptadas.
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      # Gradle y Cargo bajan cientos de paquetes. Lo ya descargado se guarda entre corridas: es más rápido y
+      # evita pedirle de nuevo todo a los repositorios (la primera corrida recibió un 429 «demasiadas peticiones»).
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('src-tauri/gen/android/**/*.gradle*', 'src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: cargo-android-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: cargo-android-
       - name: Construir el APK
+        # Hasta tres intentos: un fallo de red de los repositorios de Gradle no es un fallo del código.
+        # Lo que el intento anterior alcanzó a bajar queda en la caché del siguiente.
         run: |
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          pnpm tauri android build --debug --apk --target aarch64
+          for intento in 1 2 3; do
+            pnpm tauri android build --debug --apk --target aarch64 && exit 0
+            echo "::warning::Intento $intento de 3 fallido"
+            sleep 30
+          done
+          exit 1
       - name: Tamaño del APK
         run: find src-tauri/gen/android/app/build/outputs -name '*.apk' -exec ls -l {} +
       - uses: actions/upload-artifact@v4
