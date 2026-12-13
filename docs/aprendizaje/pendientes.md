@@ -28,5 +28,6 @@ Orden sugerido: de lo que más te enseña del proyecto a lo menos.
 | 19 | `src/collector/feed-common.ts` · `isUsableImage` | Qué imágenes del contenido valen como portada. | Elige la primera que pasa el filtro: descarta dimensiones declaradas de hasta 16 px, clases de emoji o avatar y URL típicas de rastreo, publicidad o marcadores. |
 | 20 | `src/feed/list.ts` · `sortKey` | Qué fecha da lugar a una entrada en la lista cronológica. | Usa la publicación o, si falta o es inválida, la recolección. Si la fecha adelanta más de cinco minutos, la limita al momento actual. |
 | 21 | `src/app/opfs-autosave.ts` · `keepStorage` | Si pedir al navegador que no borre el perfil guardado cuando le falte espacio. | Pide almacenamiento persistente una vez, sin interfaz propia. Chrome decide solo, Firefox muestra un aviso y Safari borra a los siete días sin uso si no se pide. No pedirlo evita el aviso pero expone el perfil. |
+| 27 | `src/mobile/update-policy.ts` · `canUpdateNow` | Cuándo deja la app móvil actualizar: ¿solo con Wi-Fi?, ¿con datos móviles pregunta o va directo?, ¿respeta el ahorro de batería? (X18a). | Sin conexión se salta; con datos móviles o con el ahorro encendido pregunta; si no, adelante. Si no se sabe la conexión, no bloquea. |
 
 No hay notas en `docs/aprendizaje/<tarea>.md` todavía: las crearás al reescribir cada pieza.
