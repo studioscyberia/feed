@@ -10,7 +10,7 @@ El proyecto está en construcción y el trabajo avanza en varias líneas a la ve
 
 | Línea | Qué tiene |
 |---|---|
-| `main` | El diseño completo (`docs/`) y la app: crear tu mundo; leer fuentes RSS, Atom y JSON Feed en una **lista cronológica** con miniaturas; descubrir el feed de un sitio; **recetas** para leer páginas sin feed (`src/collector/`); guardado automático en el navegador (OPFS); retener; guardar tu maleta `.mundo`; publicar tu página como carpeta estática; y un prototipo de **app de escritorio con Tauri 2** (`src-tauri/`, notas en `docs/prototipos/tauri/NOTAS.md`). Hay comprobaciones automáticas (CI) en cada PR. Es lo que describe el resto de este README. |
+| `main` | El diseño completo (`docs/`) y la app: se abre directo en «Mi feed» (sin crear perfil), con una **lista cronológica** con miniaturas, descubrimiento del feed de un sitio, **recetas** para leer páginas sin feed (`src/collector/`) y guardado automático (en el navegador con OPFS; en escritorio, en el equipo). Incluye un prototipo de **app de escritorio con Tauri 2** (`src-tauri/`, notas en `docs/prototipos/tauri/NOTAS.md`) y comprobaciones automáticas (CI) en cada PR. Es lo que describe el resto de este README. |
 | PR #7 (borrador) | Leer páginas sin feed y ofrecerlas desde dos extensiones de navegador, con lectura con tu navegador para las páginas pintadas con JavaScript. Su rama (`claude/project-thread-pvbgdp`) trae un README que explica cómo cargar las extensiones. |
 | PR #8 (borrador) | La piel visual «Micelio» de la interfaz. |
 
@@ -38,12 +38,12 @@ Para desarrollar con recarga en vivo: `pnpm dev`.
 
 ## El recorrido
 
-1. **Crear mi mundo**: elige un color, una frase y anota las 24 palabras de rescate.
-2. **Mi feed** → «Agregar una fuente»: la dirección de un feed RSS, Atom o JSON Feed (o usa «Probar con una fuente de ejemplo», que no necesita internet). Las entradas aparecen en una lista cronológica; la edición es una vista opcional y cada entrada dice por qué aparece.
-3. **Retener** lo que quieras conservar: pasa a «Lo que retuve» y ya no caduca.
-4. **Guardar maleta** (o **Cerrar** → *Guardar y cerrar*): se descarga un archivo `.mundo`. En un navegador con OPFS, tus fuentes se guardan solas en la carpeta privada del navegador (una sola pestaña guarda), pero «borrar datos del sitio» las elimina: guarda una copia de vez en cuando. Sin OPFS, **tu perfil vive solo en la pestaña hasta que lo guardes.**
-5. **Abrir mi maleta** con ese archivo. Entras sin tu llave: puedes leer y retener.
-6. En «Lo que retuve», **Hacer público**. En «Publicar», escribe tu frase y **Descargar mi mundo (.zip)**: es una carpeta de archivos estáticos con tu página; súbela donde quieras.
+1. La app abre directo en **Mi feed**: no hay que crear un perfil. Tus fuentes se guardan solas (en el navegador, en la carpeta privada que da OPFS; **«borrar datos del sitio» las elimina**, así que conviene guardar copia).
+2. **Agregar una fuente**: la dirección de un feed RSS, Atom o JSON Feed (o de un sitio: la app busca su feed). Si el sitio no tiene feed, se puede pegar una **receta** para leer su página.
+3. **Actualizar todas** trae las novedades. Se ven como **Lista** cronológica (con miniaturas, y filtrable por fuente) o como **Edición**, donde cada entrada dice por qué aparece.
+4. En «Mis fuentes» puedes **quitar** una fuente.
+
+Hoy quedan fuera de la vista, y su código se conserva para cuando vuelva el territorio: crear tu mundo con color y 24 palabras de rescate, «Lo que retuve», guardar la maleta `.mundo` y publicar tu página como carpeta estática.
 
 ## Comprobar
 
