@@ -15,17 +15,8 @@ export default defineConfig({
     {
       // Política de contenido estricta solo en la versión construida (en desarrollo, Vite necesita scripts en línea).
       name: 'rz-csp',
-      apply: 'build',
-      transformIndexHtml: () => [
-        {
-          tag: 'meta',
-          attrs: {
-            'http-equiv': 'Content-Security-Policy',
-            content: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'",
-          },
-          injectTo: 'head-prepend',
-        },
-      ],
+      apply: 'serve',
+      transformIndexHtml: (html) => html.replace(/^ *<meta http-equiv="Content-Security-Policy"[^>]*>\r?\n/m, ''),
     },
   ],
   build: { target: 'es2023', outDir: 'dist' },

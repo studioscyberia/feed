@@ -20,7 +20,7 @@ Encargo: `../prompt-fable-territorio.md`. El usuario lo cambió en la primera ro
 | Plan | Hecho en `10-territorio.md`: quince fichas en cuatro cortes, el prototipo PT1 y seis encargos de arranque |
 | El inicio como flujo, por tramos o sin fin | Hecho: D109, `ProfileManifest.flow` en `src/contracts/perfil.ts` y la ficha T3-A5 |
 | Caducidad modulable y continuación del flujo | Hecho: D110 y D111. El plazo `null` («no caduca») ya se respeta en `src/profile/operations.ts`, con seis pruebas. La pantalla de ajustes y la deriva son de T3-A5. «Pedir más a las fuentes» espera a M4-R9 y a un acuerdo de contrato |
-| Estética de la app | Hecho: D112, piel «Micelio» de la app (`src/world/skin.ts`, `src/app/app.css`, tipografías empaquetadas, modo sobrio). La página publicada no cambia |
+| Estética de la app | Hecho: D120, piel «Micelio» de la app: placa de circuito atravesada por micelio (`src/world/skin.ts`, `src/app/app.css`, `src/app/skin.css`, tipografías empaquetadas, modo sobrio). La página publicada no cambia |
 | `../README.md`, `../mapa-del-proceso.md`, `00-indice.md`, `../aprendizaje/pendientes.md` | Actualizados |
 
 ### Lo que queda abierto
@@ -54,7 +54,7 @@ Un solo constructor (Claude) levantó **solo el recorrido**: crear un perfil des
 | M0-C4 datos de fábrica | **Mínimo**: una receta de fábrica; sin vocabulario ni plantillas ni fuentes del afuera |
 | M0-N1 codec | Hecho (sin vectores oficiales de JCS; ver P06) |
 | M0-N2 retener | Hecho; migraciones **no** (solo existe la versión 1) |
-| M0-S2 OPFS | **No** (P23) |
+| M0-S2 OPFS | **Hecho en versión mínima** (2026-11-30, D114): guarda solo y una pestaña; falta la salida «borrar de este navegador» |
 | M0-S4 maleta | Hecho en versión mínima (P24, P25) |
 | M0-I1, M0-I2 identidad y llavero | Hecho (vectores BIP-39 y `did:key` probados; age con la biblioteca fijada) |
 | M0-I3 hoja de rescate | **No** |
@@ -69,7 +69,7 @@ Un solo constructor (Claude) levantó **solo el recorrido**: crear un perfil des
 ### Qué sigue (propuesta, el usuario decide)
 
 1. Probar con una fuente tuya real y anotar qué estorba.
-2. Persistencia en el navegador (OPFS) para no perder lo no guardado (P23).
+2. ~~Persistencia en el navegador (OPFS) para no perder lo no guardado (P23).~~ Hecho en D114 (versión mínima).
 3. Reescribir las 12 piezas tuyas.
 4. Cerrar M0 de verdad: K2 completo antes de abrir maletas ajenas, hoja de rescate, pruebas de principios y accesibilidad con herramienta.
 

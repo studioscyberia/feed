@@ -1,11 +1,14 @@
 /*
- * Estilo base de la app: la piel «Micelio» (D112). Cada pantalla se diseña a la vez para 360 px y para escritorio
+ * Estilo base de la app: la piel «Micelio» (D120). Cada pantalla se diseña a la vez para 360 px y para escritorio
  * (convención «Pantallas»).
  *
  * Los colores son variables CSS (`--ground`, `--ink`…). Los valores de abajo son los de fábrica y los repone
- * `src/app/skin.test.ts` contra `deriveSkin`; en uso, `App.svelte` los sustituye por los del color de la persona.
- * `--orn` es 1 con adornos (brillo, hilos, esquinas) y 0 en modo sobrio: todo adorno se multiplica por él.
+ * `src/world/skin.test.ts` contra `deriveSkin`; en uso, `App.svelte` los sustituye por los del color de la persona.
+ * `--orn` es 1 con adornos (placas, venas, células, brillos) y 0 en modo sobrio: todo adorno se multiplica por él.
+ * Los adornos viven en `skin.css`.
  */
+@import './skin.css';
+
 @font-face {
   font-family: 'Bricolage Grotesque';
   font-style: normal;
@@ -36,16 +39,17 @@
 }
 
 :root {
-  --ground: #0b1411;
-  --surf: #14211d;
-  --line: #313f3a;
-  --edge: #728d83;
-  --ink: #e9f2ee;
-  --muted: #8faea3;
-  --accent: #74dcb8;
-  --light: #7389e8;
-  --on-accent: #0b1411;
-  --danger: #ec8879;
+  --ground: #0b0712;
+  --surf: #150e1f;
+  --line: #2e2046;
+  --edge: #7454ab;
+  --ink: #eeebf4;
+  --muted: #a395bb;
+  --accent: #9a68f3;
+  --light: #5fbcf2;
+  --cell: #e81733;
+  --on-accent: #0b0712;
+  --danger: #f18474;
   --body: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --display: 'Bricolage Grotesque', 'IBM Plex Sans', system-ui, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
@@ -61,19 +65,16 @@ html { -webkit-text-size-adjust: 100%; }
 
 body {
   margin: 0;
-  background:
-    radial-gradient(40rem 18rem at 0% 0%, color-mix(in srgb, var(--accent) calc(12% * var(--orn)), transparent), transparent) no-repeat,
-    var(--ground);
   color: var(--ink);
   font: 400 1.0625rem/1.6 var(--body);
 }
 
 h1 {
-  font: 700 2.25rem/1.1 var(--display);
-  letter-spacing: -0.015em;
+  font: 700 2.5rem/1.05 var(--display);
+  letter-spacing: -0.02em;
   margin: 0 0 0.8rem;
   color: var(--accent);
-  text-shadow: 0 0 1.5rem color-mix(in srgb, var(--accent) calc(26% * var(--orn)), transparent);
+  text-shadow: 0 0 1.8rem color-mix(in srgb, var(--accent) calc(45% * var(--orn)), transparent);
 }
 h2 { font: 700 1.3rem/1.2 var(--display); letter-spacing: -0.01em; margin: 1.2rem 0 0.5rem; }
 h3 { font: 700 1.2rem/1.25 var(--display); letter-spacing: -0.01em; margin: 0; }
@@ -116,9 +117,11 @@ input[type='file'] {
   border-radius: 0.25rem 0.65rem 0.25rem 0.65rem;
 }
 input::placeholder { color: var(--muted); }
+textarea { width: 100%; padding: 0.6rem 0.75rem; font: 400 0.9rem/1.5 var(--mono); color: var(--ink); background: var(--surf); border: 1px solid var(--edge); border-radius: 0.25rem 0.65rem 0.25rem 0.65rem; }
 
 button,
 .button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -127,19 +130,42 @@ button,
   padding: 0.45rem 1.1rem;
   font: 600 0.95rem/1.2 var(--body);
   color: var(--ink);
-  background: transparent;
+  background: color-mix(in srgb, var(--ground) 45%, var(--surf));
   border: 1px solid var(--edge);
   border-radius: 0.25rem 0.9rem 0.25rem 0.9rem;
   cursor: pointer;
   text-decoration: none;
 }
+/* Las vías de los extremos: el botón principal es un componente enchufado a una pista. */
+button.primary::before,
+button.primary::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 0.42rem;
+  height: 0.42rem;
+  margin-top: -0.21rem;
+  border-radius: 50%;
+  background: var(--ground);
+  border: 1px solid var(--accent);
+  opacity: var(--orn);
+  pointer-events: none;
+}
+button.primary::before { left: -0.23rem; }
+button.primary::after { right: -0.23rem; }
 button:hover,
 .button:hover {
   border-color: var(--accent);
-  box-shadow: 0 0 1.4rem -0.5rem color-mix(in srgb, var(--accent) calc(100% * var(--orn)), transparent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surf));
+  box-shadow: 0 0 1.6rem -0.5rem color-mix(in srgb, var(--accent) calc(100% * var(--orn)), transparent);
 }
-button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-button.primary:hover { filter: brightness(1.08); }
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 38%, transparent), 0 0 1.8rem -0.6rem color-mix(in srgb, var(--accent) calc(80% * var(--orn)), transparent);
+}
+button.primary:hover { background: color-mix(in srgb, var(--accent) 86%, #fff); }
 button:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
 
 @media (prefers-reduced-motion: reduce) {

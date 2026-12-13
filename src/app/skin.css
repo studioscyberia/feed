@@ -1,0 +1,140 @@
+/*
+ * Los adornos de la piel «Micelio» (D120): placas de circuito, venas de micelio y células.
+ *
+ * Todo lo de este archivo es decoración y se multiplica por `--orn` (1 con adornos, 0 en modo sobrio): el texto
+ * nunca depende de ellos y ninguno se anima solo (D38). Los dibujos son siluetas SVG de `skin/`, que los genera
+ * `tools/skin/generar.mjs`. Se pintan con `mask-image`: el SVG decide DÓNDE hay trazo y el `background` decide DE QUÉ
+ * COLOR, así que las placas y las venas toman el color de la persona sin tener un archivo por color.
+ */
+
+/* --- La página: placa tenue en los márgenes y resplandores de color ------------------------------------------ */
+
+html { background: var(--ground); overflow-x: clip; }
+body { background: none; position: relative; overflow-x: clip; }
+
+/* La placa de circuito, fija al fondo. */
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: -2; pointer-events: none;
+  background: linear-gradient(180deg, var(--accent), var(--light));
+  opacity: calc(0.36 * var(--orn));
+  -webkit-mask: url('./skin/placa.svg') 0 0 / 640px 640px repeat;
+  mask: url('./skin/placa.svg') 0 0 / 640px 640px repeat;
+}
+/* Los resplandores, y un velo que apaga la placa bajo la columna de lectura para que el texto quede sobre fondo calmo. */
+body::after {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    linear-gradient(90deg, transparent calc(50% - 31rem), color-mix(in srgb, var(--ground) 80%, transparent) calc(50% - 25rem), color-mix(in srgb, var(--ground) 80%, transparent) calc(50% + 25rem), transparent calc(50% + 31rem)),
+    radial-gradient(42rem 30rem at 0% 0%, color-mix(in srgb, var(--accent) calc(40% * var(--orn)), transparent), transparent 72%),
+    radial-gradient(38rem 28rem at 100% 100%, color-mix(in srgb, var(--light) calc(34% * var(--orn)), transparent), transparent 72%);
+}
+@media (max-width: 760px) {
+  /* En el móvil no hay márgenes: la placa queda detrás de todo y muy tenue. */
+  body::before { opacity: calc(0.07 * var(--orn)); }
+  body::after {
+    background:
+      radial-gradient(30rem 20rem at 0% 0%, color-mix(in srgb, var(--accent) calc(24% * var(--orn)), transparent), transparent 72%),
+      radial-gradient(28rem 20rem at 100% 100%, color-mix(in srgb, var(--light) calc(20% * var(--orn)), transparent), transparent 72%);
+  }
+}
+
+/* --- Cabecera de página: el abanico de micelio --------------------------------------------------------------- */
+
+.rz-page { position: relative; isolation: isolate; }
+.rz-hero {
+  position: absolute; z-index: -1; pointer-events: none;
+  top: -3.4rem; right: -11rem; width: 20rem; aspect-ratio: 1;
+  background: radial-gradient(circle, var(--light) 0%, var(--accent) 70%);
+  opacity: calc(0.62 * var(--orn));
+  -webkit-mask: url('./skin/disco.svg') center / 100% 100% no-repeat;
+  mask: url('./skin/disco.svg') center / 100% 100% no-repeat;
+}
+@media (max-width: 420px) {
+  .rz-cells { width: 6.4rem; height: 2.7rem; }
+}
+@media (max-width: 760px) {
+  .rz-hero { width: 15rem; right: -5.5rem; top: -2rem; opacity: calc(0.42 * var(--orn)); }
+}
+
+/* --- El tronco: la vena que une las tarjetas ------------------------------------------------------------------ */
+
+.plain.rz-trail {
+  --col: 4.5rem;
+  position: relative; counter-reset: unidad;
+  padding-left: var(--col);
+}
+.rz-trail::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--col); pointer-events: none;
+  background: linear-gradient(180deg, transparent, var(--accent) 3.5rem, var(--light) 55%, var(--accent) calc(100% - 3.5rem), transparent);
+  opacity: calc(0.9 * var(--orn));
+  -webkit-mask: url('./skin/tronco.svg') 0 0 / var(--col) auto repeat-y;
+  mask: url('./skin/tronco.svg') 0 0 / var(--col) auto repeat-y;
+}
+@media (max-width: 420px) {
+  .plain.rz-trail { --col: 2.9rem; }
+}
+:root[data-skin='sober'] .plain.rz-trail { padding-left: 0; }
+
+/* --- La tarjeta: una placa enchufada al tronco por una vía ---------------------------------------------------- */
+
+.rz-board {
+  position: relative; isolation: isolate;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) calc(13% * var(--orn)), var(--surf)), var(--surf) 62%);
+  border: 1px solid var(--line);
+  border-radius: 0.25rem 1.1rem 0.25rem 1.1rem;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ground) 80%, transparent);
+}
+.rz-board:hover, .rz-board:focus-within {
+  border-color: var(--edge);
+  box-shadow: 0 0 2.4rem -1rem color-mix(in srgb, var(--accent) calc(100% * var(--orn)), transparent);
+}
+/* El brote de micelio que sale del tronco y acaba en una vía (con núcleo rojo) en el borde de la tarjeta. */
+.rz-trail > .rz-board::before, .rz-trail > .rz-pause::before {
+  content: ''; position: absolute; z-index: -1; pointer-events: none;
+  left: calc(var(--col) * -1); top: 1rem; width: calc(var(--col) * 80 / 72); height: calc(var(--col) * 36 / 72);
+  background:
+    radial-gradient(circle at 90% 50%, var(--cell) 0 calc(var(--col) * 0.04), transparent calc(var(--col) * 0.05)),
+    linear-gradient(90deg, var(--accent), var(--light));
+  opacity: calc(var(--orn));
+  -webkit-mask: url('./skin/rama.svg') 0 0 / 100% 100% no-repeat;
+  mask: url('./skin/rama.svg') 0 0 / 100% 100% no-repeat;
+}
+/* Las pistas que asoman por la esquina; se desvanecen antes de llegar al texto. */
+.rz-board::after {
+  content: ''; position: absolute; z-index: -1; pointer-events: none;
+  right: 0; top: 0; width: 9.4rem; height: 4.4rem;
+  background: linear-gradient(90deg, var(--light), var(--accent));
+  opacity: calc(0.7 * var(--orn));
+  -webkit-mask: url('./skin/esquina.svg') 100% 0 / 100% 100% no-repeat;
+  mask: url('./skin/esquina.svg') 100% 0 / 100% 100% no-repeat;
+}
+/* La referencia de la placa («U01», «U02»…): cuenta las tarjetas. Es solo un rótulo, y va oculta a los lectores de pantalla. */
+.rz-tag { position: absolute; right: 0.9rem; bottom: 0.55rem; pointer-events: none; font: 500 0.6875rem/1 var(--mono); letter-spacing: 0.08em; color: var(--muted); opacity: calc(0.85 * var(--orn)); }
+.rz-board { counter-increment: unidad; }
+.rz-tag::before { content: 'U' counter(unidad, decimal-leading-zero); }
+:root[data-skin='sober'] .rz-tag { display: none; }
+
+/* --- La pausa: un racimo de células ----------------------------------------------------------------------------- */
+
+.rz-pause {
+  position: relative; isolation: isolate;
+  border: 1px dashed var(--edge);
+  border-radius: 0.25rem 1.1rem 0.25rem 1.1rem;
+  background: color-mix(in srgb, var(--light) 8%, var(--surf));
+  overflow: visible;
+}
+.rz-cells { position: absolute; z-index: -1; right: 0.8rem; bottom: 0.4rem; width: 9rem; height: 3.8rem; pointer-events: none; opacity: calc(0.95 * var(--orn)); }
+.rz-cells::before, .rz-cells::after { content: ''; position: absolute; inset: 0; }
+.rz-cells::before { background: var(--light); -webkit-mask: url('./skin/celulas.svg') center / 100% 100% no-repeat; mask: url('./skin/celulas.svg') center / 100% 100% no-repeat; }
+.rz-cells::after { background: var(--cell); -webkit-mask: url('./skin/celulas-nucleo.svg') center / 100% 100% no-repeat; mask: url('./skin/celulas-nucleo.svg') center / 100% 100% no-repeat; }
+
+/* --- Modo sobrio: nada de lo anterior se pinta --------------------------------------------------------------- */
+
+:root[data-skin='sober'] body::before,
+:root[data-skin='sober'] body::after,
+:root[data-skin='sober'] .rz-hero,
+:root[data-skin='sober'] .rz-cells { display: none; }
+:root[data-skin='sober'] .rz-board::before,
+:root[data-skin='sober'] .rz-board::after,
+:root[data-skin='sober'] .rz-pause::before { display: none; }
+:root[data-skin='sober'] .rz-board { background: var(--surf); }

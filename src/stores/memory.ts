@@ -14,15 +14,34 @@ export class MemoryStore implements Store {
   readonly kind = 'memory';
   readonly capabilities: StoreCapabilities = { atomicBatch: true, conditionalWrite: true, versions: false, watch: false, evictable: true };
   private files = new Map<StorePath, { data: Uint8Array; modified: string }>();
+  private readonly listeners = new Set<() => void>();
   /** Cuenta los lotes aplicados: sirve para saber si hay algo sin guardar en la maleta. */
   version = 0;
 
   constructor(private readonly clock: () => string = () => new Date().toISOString()) {}
 
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+
+  snapshot(): MemoryStore {
+    const snapshot = new MemoryStore(this.clock);
+    // Los lotes reemplazan el mapa y las lecturas copian los bytes.
+    snapshot.files = this.files;
+    snapshot.version = this.version;
+    return snapshot;
+  }
+
+  private changed(): void {
+    this.version += 1;
+    for (const listener of this.listeners) listener();
+  }
+
   /** Suelta todo lo que hay en la copia de trabajo. */
   wipe(): void {
     this.files = new Map();
-    this.version += 1;
+    this.changed();
   }
 
   async read(path: StorePath): Promise<Uint8Array | null> {
@@ -56,7 +75,7 @@ export class MemoryStore implements Store {
       else return { applied: [], failed: { code: 'not-found', path: op.path, message: 'No existe' } };
     }
     this.files = staged;
-    if (ops.length > 0) this.version += 1;
+    if (ops.length > 0) this.changed();
     const applied: StoreEntry[] = [];
     for (const op of ops) {
       const e = op.op === 'put' ? await this.stat(op.path) : null;

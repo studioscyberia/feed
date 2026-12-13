@@ -1,5 +1,5 @@
 /**
- * La piel «Micelio» de la app (D112): una paleta oscura que se deriva del color de la persona.
+ * La piel «Micelio» de la app (D120): una paleta oscura y viva que se deriva del color de la persona.
  * Como `deriveTokens` (que viste la página publicada, clara), es pura y determinista, y
  * garantiza contraste de lectura para cualquier color de entrada:
  *   - tinta sobre fondo y sobre superficie: 7 a 1 (WCAG 1.4.6);
@@ -8,7 +8,10 @@
  * El brillo (la «luz») es decoración que se apaga con el modo sobrio; el texto nunca depende de él.
  */
 import type { Mark } from '../contracts';
-import { contrast, DEFAULT_COLOR, hslToRgb, parseHex, rgbToHsl, toHex } from './tokens';
+import { contrast, hslToRgb, parseHex, rgbToHsl, toHex } from './tokens';
+
+/** El violeta de fábrica de la piel (el de la placa de circuito de la referencia). No es el de la página publicada. */
+export const SKIN_COLOR = '#7b3fe4';
 
 export interface Skin {
   /** Fondo de la página. */
@@ -23,8 +26,10 @@ export interface Skin {
   muted: string;
   /** El color de la persona, aclarado solo si hace falta para leerse sobre oscuro. */
   accent: string;
-  /** La segunda luz: hilos, rótulos y marcas de estado. Ver `lightHue`. */
+  /** La segunda luz: rótulos y marcas de estado, y el azul de las placas. Ver `lightHue`. */
   light: string;
+  /** El rojo de las células: núcleos y vías. Solo adorno; nunca lleva texto. */
+  cell: string;
   /** Texto sobre el acento (botón principal). */
   onAccent: string;
   /** Avisos de error. */
@@ -33,13 +38,13 @@ export interface Skin {
 
 /**
  * TODO(human): el tono de la «segunda luz» a partir del tono de tu color (0 a 360 grados en la rueda de color).
- * La luz pinta los hilos, los rótulos «Aparece porque», el aviso de guardado y el color de lo que se está pensando.
- * Esta versión la corre 70 grados: para un verde da un azul violáceo. Tú decides la relación:
- * ¿análoga (poco giro, calma), complementaria (180, contraste fuerte), o el mismo tono (una sola luz)?
+ * La luz pinta los rótulos «Aparece porque», el aviso de guardado, los azules de las placas y el degradado de los hilos.
+ * Esta versión la corre 60 grados hacia atrás: del violeta de fábrica sale un azul; de un verde, un verde amarillento.
+ * Tú decides la relación: ¿análoga (poco giro, calma), complementaria (180, contraste fuerte), o el mismo tono (una sola luz)?
  * Devuelve un número; `deriveSkin` se ocupa de que se pueda leer.
  */
 export function lightHue(hue: number): number {
-  return (hue + 70) % 360;
+  return (hue + 300) % 360;
 }
 
 /** Sube o baja la luminosidad de un tono hasta que se lea (`min` a 1) sobre todos los fondos dados. */
@@ -56,29 +61,31 @@ function fit(h: number, s: number, l: number, grounds: string[], min: number, di
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export const deriveSkin = (mark: Mark): Skin => {
-  const rgb = (mark.kind === 'color' ? parseHex(mark.value) : null) ?? parseHex(DEFAULT_COLOR)!;
+  const rgb = (mark.kind === 'color' ? parseHex(mark.value) : null) ?? parseHex(SKIN_COLOR)!;
   const [h, s0] = rgbToHsl(rgb);
-  const s = clamp(s0, 0.35, 0.7);
-  const k = Math.min(s, 0.35);
+  // Vivo: la saturación nunca baja de .55, aunque el color de la persona sea apagado.
+  const s = clamp(s0, 0.55, 0.95);
+  const k = Math.min(s, 0.6);
   const hex = (hue: number, sat: number, light: number) => toHex(hslToRgb(((hue % 360) + 360) % 360, sat, light));
 
-  const ground = hex(h, k * 0.8, 0.06);
-  const surf = hex(h, k * 0.7, 0.105);
+  const ground = hex(h, k * 0.75, 0.05);
+  const surf = hex(h, k * 0.62, 0.09);
   const grounds = [ground, surf];
-  const accent = fit(h, Math.max(s, 0.6), 0.66, grounds, 4.5, 1);
+  const accent = fit(h, Math.max(s, 0.85), 0.68, grounds, 4.5, 1);
   return {
     ground,
     surf,
-    line: hex(h, s * 0.35, 0.22),
-    edge: hex(h, s * 0.3, 0.5),
-    ink: hex(h, 0.25, 0.93),
-    muted: fit(h, 0.16, 0.62, grounds, 4.5, 1),
+    line: hex(h, s * 0.5, 0.2),
+    edge: fit(h, s * 0.45, 0.5, grounds, 3, 1),
+    ink: hex(h, 0.3, 0.94),
+    muted: fit(h, 0.22, 0.66, grounds, 4.5, 1),
     accent,
-    light: fit(lightHue(h), 0.72, 0.68, grounds, 4.5, 1),
+    light: fit(lightHue(h), 0.85, 0.66, grounds, 4.5, 1),
+    cell: hex(352, 0.82, 0.5),
     onAccent: contrast(ground, accent) >= 4.5 ? ground : '#000000',
-    danger: fit(8, 0.75, 0.7, grounds, 4.5, 1),
+    danger: fit(8, 0.82, 0.7, grounds, 4.5, 1),
   };
 };
 
 /** El lienzo de fábrica: lo que se ve antes de que la persona elija su color. */
-export const DEFAULT_SKIN: Skin = deriveSkin({ kind: 'color', value: DEFAULT_COLOR });
+export const DEFAULT_SKIN: Skin = deriveSkin({ kind: 'color', value: SKIN_COLOR });

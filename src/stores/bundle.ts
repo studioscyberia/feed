@@ -7,7 +7,7 @@
  * escribir nada: es la mínima "revisión de entrada" (amenaza 21) contra rutas que escapan de
  * la carpeta y archivos que se expanden sin fin.
  */
-import { unzipSync, zipSync, type Zippable } from 'fflate';
+import { FlateErrorCode, unzipSync, zipSync, type UnzipOptions, type Zippable } from 'fflate';
 import type { BundleHeader, IsoDateTime, Store, StoreEntry } from '../contracts';
 import { SCHEMA_VERSION } from '../contracts';
 import { canonicalBytes, sha256Of } from '../core/canonical';
@@ -66,8 +66,19 @@ export async function packBundle(store: Store, now: IsoDateTime): Promise<{ blob
   return { blob: new Blob([zipped as BlobPart], { type: 'application/zip' }), header, files: entries.length };
 }
 
+function unzipBundle(bytes: Uint8Array, options: UnzipOptions) {
+  try {
+    return unzipSync(bytes, options);
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === FlateErrorCode.InvalidZipData) {
+      throw new BundleError('corrupt', 'El archivo ZIP de la maleta está dañado.');
+    }
+    throw error;
+  }
+}
+
 export async function readHeader(bytes: Uint8Array): Promise<BundleHeader> {
-  const files = unzipSync(bytes, { filter: (f) => f.name === BUNDLE_HEADER_PATH && f.originalSize < 1_000_000 });
+  const files = unzipBundle(bytes, { filter: (f) => f.name === BUNDLE_HEADER_PATH && f.originalSize < 1_000_000 });
   const raw = files[BUNDLE_HEADER_PATH];
   if (!raw) throw new BundleError('corrupt', 'Esto no parece una maleta: falta bundle.json.');
   let header: BundleHeader;
@@ -91,7 +102,7 @@ export async function unpackBundle(bytes: Uint8Array, into: Store, limits: Bundl
     throw err;
   };
   // El filtro corre antes de descomprimir: un archivo que declara ser enorme no llega a expandirse.
-  const files = unzipSync(bytes, {
+  const files = unzipBundle(bytes, {
     filter: (f) => {
       if (f.name.endsWith('/')) return false;
       if (f.name === BUNDLE_HEADER_PATH) return false;

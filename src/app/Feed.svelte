@@ -1,38 +1,136 @@
 <script lang="ts">
-  import { app, nowIso, transport } from './state.svelte';
-  import { addSource, buildEdition, InvalidUrlError, refresh, retainItem, sourceStates, type EditionView } from '../profile/operations';
+  import { tick, untrack } from 'svelte';
+  import { app, inTauri, nowIso, transport, type FeedMode } from './state.svelte';
+  import { addRecipeSource, addSource, buildEdition, buildFeedList, InvalidUrlError, refresh, removeSource, retainItem, sourceStates, type EditionView } from '../profile/operations';
+  import { RecipeError } from '../collector/recipe';
   import { refKey } from '../feed/fold';
-  import type { Entry, NodeBase, SedimentItem } from '../contracts';
+  import { createListLoadState, MAX_LIST_LIMIT, nextEntryFocus, truncateSourceTitle } from '../feed/list';
+  import type { Entry, NodeBase, NodeId, SedimentItem, SourceNode, Store } from '../contracts';
   import WhyLine from './WhyLine.svelte';
   import { t } from './i18n';
+  import { removalWarning } from './remove-source';
+  import { formatDuration, timeAgo } from './time';
 
+  const PAGE_SIZE = 30;
+  const loading = createListLoadState(PAGE_SIZE);
+  type FeedList = Awaited<ReturnType<typeof buildFeedList>>;
   let url = $state('');
   let name = $state('');
-  let busy = $state(false);
+  let recipeText = $state('');
+  let busyAction = $state<'collect' | 'remove' | null>(null);
+  const busy = $derived(busyAction !== null);
   let message = $state<string | null>(null);
   let problem = $state<string | null>(null);
   let seed = $state(newSeed());
   let view = $state.raw<EditionView | null>(null);
+  let list = $state.raw<FeedList | null>(null);
+  let sourceId = $state<NodeId | undefined>();
+  let listSection: HTMLElement | undefined = $state();
+  let loadProblem = $state<string | null>(null);
   let states = $state.raw<Awaited<ReturnType<typeof sourceStates>>>([]);
+  let confirmingSourceId = $state<NodeId | undefined>();
+  let cancelRemovalButton = $state<HTMLButtonElement>();
+  let sourcesTitle = $state<HTMLHeadingElement>();
   let retained = $state<string | null>(null);
+  let now = $state(new Date());
 
   function newSeed(): string {
     return crypto.getRandomValues(new Uint32Array(2)).join('-');
   }
 
-  async function load() {
-    const s = app.session;
-    if (!s) return;
-    view = await buildEdition(s.store, seed, nowIso());
-    states = await sourceStates(s.store);
+  const listKey = (item: SedimentItem) => refKey({ layer: 'sediment', source: item.source, key: item.key });
+
+  async function readList(store: Parameters<typeof buildFeedList>[0], limit: number, selected?: NodeId): Promise<FeedList> {
+    const opts = { now: new Date(), ...(selected ? { sourceIds: [selected] } : {}) };
+    let page = await buildFeedList(store, { ...opts, offset: 0, limit });
+    if (limit <= MAX_LIST_LIMIT || !page.hasMore) return page;
+
+    // Conserva el tramo visible completo aunque haga falta leerlo en varias páginas.
+    const entries = new Map(page.entries.map((item) => [listKey(item), item]));
+    let offset = page.entries.length;
+    while (page.hasMore && entries.size < limit) {
+      page = await buildFeedList(store, { ...opts, offset, limit: limit - entries.size });
+      if (page.entries.length === 0) break;
+      for (const item of page.entries) {
+        const key = listKey(item);
+        if (!entries.has(key)) entries.set(key, item);
+      }
+      offset += page.entries.length;
+    }
+    return { ...page, entries: [...entries.values()] };
+  }
+
+  function focusListHeading() {
+    listSection?.querySelector<HTMLElement>('#list-title')?.focus();
+  }
+
+  async function load(store = app.session?.store, visibleCount?: number): Promise<Awaited<ReturnType<typeof sourceStates>> | undefined> {
+    if (!store) return;
+    const request = loading.start(visibleCount);
+    if (!request) return;
+    loadProblem = null;
+    const mode = app.feedMode;
+    const isCurrent = () => store === app.session?.store && mode === app.feedMode && loading.isLatest(request);
+    try {
+      const [nextStates, nextView] = await Promise.all([
+        sourceStates(store),
+        mode === 'list' ? readList(store, request.limit, sourceId) : buildEdition(store, seed, nowIso()),
+      ]);
+      if (!loading.finish(request, isCurrent()) || !isCurrent()) return;
+      states = nextStates;
+      if ('entries' in nextView) {
+        const active = document.activeElement;
+        if (sourceId && !nextView.sources.has(sourceId)) {
+          if (listSection?.contains(active) && active?.matches('button[aria-pressed="true"]')) focusListHeading();
+          return selectSource();
+        }
+        const previous = list?.entries ?? [];
+        list = nextView;
+        if (active && listSection?.contains(active)) {
+          const key = active.closest('li.entry')?.querySelector<HTMLElement>('[data-fk]')?.dataset.fk;
+          const fromMore = active.matches('.show-more') && (visibleCount !== undefined || !nextView.hasMore);
+          const current = nextView.entries.map(listKey);
+          const focusEntry = fromMore || (key !== undefined && !current.includes(key));
+          await tick();
+          if (isCurrent() && (document.activeElement === active || document.activeElement === document.body)) {
+            if (focusEntry) {
+              const target = nextEntryFocus(previous.map(listKey), current, key);
+              const title = listSection?.querySelectorAll<HTMLElement>('[data-fk]');
+              const nextTitle = Array.from(title ?? []).find((heading) => heading.dataset.fk === target);
+              if (nextTitle) nextTitle.focus();
+              else focusListHeading();
+            } else if (!active.isConnected) {
+              focusListHeading();
+            }
+          }
+        }
+      } else {
+        view = nextView;
+      }
+      return nextStates;
+    } catch (err) {
+      if (loading.finish(request, false) && isCurrent()) {
+        loadProblem = mode === 'list'
+          ? t('feed.list.load.error')
+          : t('error.unexpected', { detail: err instanceof Error ? err.message : String(err) });
+      }
+    }
   }
 
   $effect(() => {
-    void app.session;
-    void load();
+    const store = app.session?.store;
+    if (store) untrack(() => { void load(store); });
   });
 
-  const sourceTitle = (id: string): string => view?.sources.get(id as never)?.title ?? '?';
+  $effect(() => {
+    const timer = setInterval(() => { now = new Date(); }, 60_000);
+    return () => clearInterval(timer);
+  });
+
+  const sourceTitle = (id: string): string => {
+    const sources = app.feedMode === 'list' ? list?.sources : view?.sources;
+    return sources?.get(id as NodeId)?.title ?? '?';
+  };
   const itemOf = (e: Entry): SedimentItem | undefined => (e.ref.layer === 'sediment' ? view?.items.get(refKey(e.ref)) : undefined);
   const ownOf = (e: Entry): NodeBase | undefined => (e.ref.layer === 'territory' ? view?.territory.get(e.ref.id) : undefined);
   const ownTitle = (n: NodeBase): string => {
@@ -40,28 +138,68 @@
     return r.title ?? r.excerpt?.slice(0, 80) ?? '';
   };
   const lensEntries = $derived(view?.edition.blocks.flatMap((b) => (b.kind === 'lens' ? b.entries : [])) ?? []);
+  const activeSources = $derived(states.filter(({ source }) => !source.paused));
   const when = (iso?: string) => (iso ? new Date(iso).toLocaleString('es') : '');
 
-  async function submit(e?: SubmitEvent, demo = false) {
+  function selectMode(mode: FeedMode, button: HTMLButtonElement) {
+    button.focus();
+    if (mode === app.feedMode) {
+      if (mode === 'list' && loadProblem) void load();
+      return;
+    }
+    app.feedMode = mode;
+    retained = null;
+    void load();
+  }
+
+  function selectSource(id?: NodeId, button?: HTMLButtonElement) {
+    button?.focus();
+    if (id === sourceId) return loadProblem ? load() : undefined;
+    sourceId = id;
+    loading.reset();
+    list = null;
+    return load();
+  }
+
+  function showMore(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
+    if (!list?.hasMore) return;
+    event.currentTarget.focus();
+    // Se vuelve a leer el tramo visible completo para que una baja no desplace un ítem fuera de la lista.
+    void load(undefined, list.entries.length);
+  }
+
+  function submit(e?: SubmitEvent, demo = false) {
     e?.preventDefault();
+    const address = demo ? location.origin + '/demo-feed.xml' : url;
+    return addAndRefresh((store) => addSource(store, address, nowIso(), demo ? undefined : name), () => { url = name = ''; });
+  }
+
+  function submitRecipe(e: SubmitEvent) {
+    e.preventDefault();
+    return addAndRefresh((store) => addRecipeSource(store, recipeText, nowIso()), () => { recipeText = ''; });
+  }
+
+  async function addAndRefresh(save: (store: Store) => Promise<SourceNode>, clear: () => void) {
     const s = app.session;
-    if (!s) return;
+    if (!s || busy) return;
     message = problem = null;
-    busy = true;
+    busyAction = 'collect';
     try {
-      const address = demo ? `${location.origin}/demo-feed.xml` : url;
-      const source = await addSource(s.store, address, nowIso(), demo ? undefined : name);
+      const source = await save(s.store);
       const report = await refresh(s.store, transport, nowIso(), [source.id]);
       const r = report.sources.find((x) => x.source === source.id);
       if (r?.error) problem = t('feed.add.failed', { detail: r.error.detail });
-      else message = t('feed.add.ok', { count: r?.newItems ?? 0 });
-      url = name = '';
+      else if (!r?.duplicateOf) message = t('feed.add.ok', { count: r?.newItems ?? 0 });
+      clear();
       app.bump();
-      await load();
+      const sources = await load(s.store);
+      if (r?.duplicateOf) message = sources?.some(({ source }) => source.id === r.source) ? t('feed.duplicate.kept') : t('feed.add.duplicate');
     } catch (err) {
-      problem = err instanceof InvalidUrlError ? t('feed.add.invalid') : t('error.unexpected', { detail: err instanceof Error ? err.message : String(err) });
+      if (err instanceof RecipeError) problem = err.message;
+      else if (err instanceof InvalidUrlError) problem = t('feed.add.invalid');
+      else problem = t('error.unexpected', { detail: err instanceof Error ? err.message : String(err) });
     } finally {
-      busy = false;
+      busyAction = null;
     }
   }
 
@@ -69,22 +207,71 @@
     const s = app.session;
     if (!s) return;
     message = problem = null;
-    busy = true;
+    busyAction = 'collect';
     try {
       const report = await refresh(s.store, transport, nowIso());
       message = t('feed.refresh.done', { count: report.sources.reduce((n, x) => n + x.newItems, 0) });
+      const cut = report.sources.filter((x) => x.skipped === 'budget').length;
+      if (cut) message += ` ${t('feed.refresh.cut', { count: cut })}`;
       app.bump();
-      await load();
+      const sources = await load(s.store);
+      const duplicates = report.sources.filter((r) => r.duplicateOf);
+      if (duplicates.some((r) => sources?.some(({ source }) => source.id === r.source))) message += ` ${t('feed.duplicate.kept')}`;
+      if (duplicates.some((r) => !sources?.some(({ source }) => source.id === r.source))) message += ` ${t('feed.add.duplicate')}`;
     } finally {
-      busy = false;
+      busyAction = null;
     }
   }
 
-  async function retain(item: SedimentItem) {
+  async function askToRemove(id: NodeId) {
+    confirmingSourceId = id;
+    await tick();
+    cancelRemovalButton?.focus();
+  }
+
+  async function cancelRemoval(button: HTMLButtonElement) {
+    const row = button.closest('li');
+    confirmingSourceId = undefined;
+    await tick();
+    row?.querySelector('button')?.focus();
+  }
+
+  async function confirmRemoval(source: SourceNode) {
+    const s = app.session;
+    if (!s || busy) return;
+    message = problem = null;
+    busyAction = 'remove';
+    try {
+      await removeSource(s.store, source.id);
+      confirmingSourceId = undefined;
+      if (sourceId === source.id) {
+        sourceId = undefined;
+        loading.reset();
+      }
+      states = states.filter((entry) => entry.source.id !== source.id);
+      app.bump();
+      await load(s.store);
+      message = t('feed.sources.remove.done', { source: source.title });
+      await tick();
+      sourcesTitle?.focus();
+    } catch (err) {
+      problem = t('error.unexpected', { detail: err instanceof Error ? err.message : String(err) });
+    } finally {
+      busyAction = null;
+      if (confirmingSourceId === source.id) {
+        await tick();
+        cancelRemovalButton?.focus();
+      }
+    }
+  }
+
+  async function retain(item: SedimentItem, button: HTMLButtonElement) {
+    if (app.feedMode === 'list') button.focus();
     const s = app.session;
     if (!s) return;
+    retained = null;
     await retainItem(s.store, item, nowIso());
-    retained = t('feed.entry.retained');
+    retained = app.feedMode === 'list' ? t('feed.list.retained') : t('feed.entry.retained');
     app.bump();
     await load();
   }
@@ -96,7 +283,49 @@
   }
 </script>
 
-<section aria-labelledby="feed-title" class="stack">
+{#snippet card(item: SedimentItem, route?: Entry['why']['route'], key?: string)}
+  {@const thumbnail = item.media?.find((media) => media.mediaType?.startsWith('image/') && media.url.startsWith('https://'))}
+  {@const date = app.feedMode === 'list' && Number.isNaN(Date.parse(item.published ?? '')) ? item.retrieved : item.published}
+  {@const age = date ? timeAgo(date, now) : ''}
+  {@const seconds = item.extra?.durationSeconds}
+  {@const duration = typeof seconds === 'number' ? formatDuration(seconds) : ''}
+  <li class="entry rz-board" class:illustrated={thumbnail}>
+    <span class="rz-tag" aria-hidden="true"></span>
+    {#if thumbnail}
+      <!-- Amenaza 12: el servidor de la imagen ve la IP al cargarla.
+           La carga diferida espera a que se acerque a la vista y no-referrer omite la página de origen. -->
+      <img class="thumbnail" src={thumbnail.url} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
+    {/if}
+    <div class="entry-content">
+      {#if key === undefined}
+        <h3>{item.title}</h3>
+      {:else}
+        <h3 tabindex="-1" data-fk={key}>{item.title}</h3>
+      {/if}
+      <p class="meta">
+        {#if key !== undefined}
+          {t('feed.list.from')} <bdi>{sourceTitle(item.source)}</bdi>
+        {:else}
+          {t('feed.entry.from', { source: sourceTitle(item.source) })}
+        {/if}
+        {#if date && age} · <time datetime={date} title={when(date)}>{age}</time>{/if}
+        {#if duration}{` · ${t('feed.entry.duration', { duration })}`}{/if}
+        {item.author ? ` · ${item.author}` : ''}
+      </p>
+      {#if item.summary}<p>{item.summary}</p>{/if}
+      {#if route}<WhyLine {route} {sourceTitle} />{/if}
+      <div class="row">
+        <button class="primary" title={t('feed.entry.retain.hint')} onclick={(event) => retain(item, event.currentTarget)}>{t('feed.entry.retain')}</button>
+        {#if item.url}
+          <a class="button" href={item.url} target="_blank" rel="noopener noreferrer">{app.feedMode === 'list' ? t('feed.list.open') : t('feed.entry.open')}</a>
+        {/if}
+      </div>
+    </div>
+  </li>
+{/snippet}
+
+<section aria-labelledby="feed-title" class="stack rz-page">
+  <div class="rz-hero" aria-hidden="true"></div>
   <h1 id="feed-title">{t('feed.title')}</h1>
 
   <details class="panel" open={states.length === 0}>
@@ -113,75 +342,131 @@
       </div>
       <div class="row">
         <button class="primary" type="submit" disabled={busy}>{t('feed.add.submit')}</button>
-        <button type="button" disabled={busy} onclick={() => submit(undefined, true)}>{t('feed.add.demo')}</button>
+        {#if !inTauri}
+          <button type="button" disabled={busy} onclick={() => submit(undefined, true)}>{t('feed.add.demo')}</button>
+        {/if}
       </div>
     </form>
+    <details>
+      <summary>{t('feed.recipe.paste')}</summary>
+      <form onsubmit={submitRecipe} class="stack">
+        <div class="field">
+          <label for="src-recipe">{t('feed.recipe.json')}</label>
+          <textarea id="src-recipe" bind:value={recipeText} rows="8" spellcheck={false} required></textarea>
+        </div>
+        <div class="row">
+          <button class="primary" type="submit" disabled={busy}>{t('feed.recipe.submit')}</button>
+        </div>
+      </form>
+    </details>
   </details>
 
-  <div role="status" aria-live="polite" class="status">
-    {#if busy}<p class="hint">{t('feed.add.busy')}</p>{/if}
+  <div role="status" aria-live="polite">
+    {#if busyAction === 'collect'}<p class="hint">{t('feed.add.busy')}</p>{/if}
     {#if message}<p class="ok">{message}</p>{/if}
     {#if problem}<p class="error" role="alert">{problem}</p>{/if}
   </div>
 
   <section aria-labelledby="sources-title">
     <div class="row between">
-      <h2 id="sources-title">{t('feed.sources.title')}</h2>
-      {#if states.length}<button disabled={busy} onclick={refreshAll}>{busy ? t('feed.refresh.busy') : t('feed.refresh')}</button>{/if}
+      <h2 id="sources-title" tabindex="-1" bind:this={sourcesTitle}>{t('feed.sources.title')}</h2>
+      {#if states.length}<button disabled={busy} onclick={refreshAll}>{busyAction === 'collect' ? t('feed.refresh.busy') : t('feed.refresh')}</button>{/if}
     </div>
     {#if states.length === 0}
       <p class="hint">{t('feed.sources.empty')}</p>
     {:else}
       <ul class="plain">
         {#each states as s (s.source.id)}
-          <li class="src">
-            <strong>{s.source.title}</strong>
-            <span class="hint">
-              {s.lastError ? t('feed.sources.error', { detail: s.lastError }) : s.lastOk ? t('feed.sources.ok', { when: when(s.lastOk) }) : t('feed.sources.never')}
-            </span>
+          <li class="source-row">
+            <div class="row between">
+              <div>
+                <strong id={`source-title-${s.source.id}`}>{s.source.title}</strong>
+                <span class="hint">
+                  {s.lastError ? t('feed.sources.error', { detail: s.lastError }) : s.lastOk ? t('feed.sources.ok', { when: when(s.lastOk) }) : t('feed.sources.never')}
+                </span>
+              </div>
+              {#if confirmingSourceId !== s.source.id}
+                <button type="button" disabled={busy} aria-describedby={`source-title-${s.source.id}`} onclick={() => askToRemove(s.source.id)}>{t('feed.sources.remove')}</button>
+              {/if}
+            </div>
+            {#if confirmingSourceId === s.source.id}
+              <p id="remove-source-warning" class="hint">{removalWarning(s.source.title, t)}</p>
+              <div class="row">
+                <button type="button" disabled={busy} onclick={() => confirmRemoval(s.source)}>{t('feed.sources.remove.confirm')}</button>
+                <button type="button" disabled={busy} aria-describedby="remove-source-warning" bind:this={cancelRemovalButton} onclick={(event) => cancelRemoval(event.currentTarget)}>{t('feed.sources.remove.cancel')}</button>
+              </div>
+            {/if}
           </li>
         {/each}
       </ul>
     {/if}
   </section>
 
-  <section aria-labelledby="edition-title">
-    <div class="row between">
-      <h2 id="edition-title">{t('feed.edition.title')}</h2>
-      {#if states.length}<button onclick={anotherEdition}>{t('feed.edition.new')}</button>{/if}
-    </div>
-    {#if retained}<p class="ok" role="status">{retained}</p>{/if}
+  <div class="row feed-controls" role="group" aria-label={t('feed.mode.label')}>
+    <button type="button" aria-pressed={app.feedMode === 'list'} onclick={(event) => selectMode('list', event.currentTarget)}>{t('feed.mode.list')}</button>
+    <button type="button" aria-pressed={app.feedMode === 'edition'} onclick={(event) => selectMode('edition', event.currentTarget)}>{t('feed.mode.edition')}</button>
+  </div>
 
-    {#if view}
+  <section bind:this={listSection} aria-labelledby={app.feedMode === 'list' ? 'list-title' : 'edition-title'}>
+    {#if app.feedMode === 'list'}
+      <h2 id="list-title" class="visually-hidden" tabindex="-1">{t('feed.mode.list')}</h2>
+      {#if activeSources.length}
+        <div class="row feed-controls" role="group" aria-label={t('feed.sources.title')}>
+          <button type="button" aria-pressed={!sourceId} onclick={(event) => selectSource(undefined, event.currentTarget)}>{t('feed.list.all')}</button>
+          {#each activeSources as { source } (source.id)}
+            <button type="button" aria-pressed={sourceId === source.id} title={source.title} onclick={(event) => selectSource(source.id, event.currentTarget)}>
+              <bdi>{truncateSourceTitle(source.title)}</bdi>
+            </button>
+          {/each}
+        </div>
+      {/if}
+    {:else}
+      <div class="row between">
+        <h2 id="edition-title">{t('feed.edition.title')}</h2>
+        {#if states.length}<button onclick={anotherEdition}>{t('feed.edition.new')}</button>{/if}
+      </div>
+    {/if}
+
+    <div role="status" aria-live="polite">
+      {#if loadProblem}<p class="error" role="alert">{loadProblem}</p>{/if}
+      {#if retained}<p class="ok">{retained}</p>{/if}
+      {#if app.feedMode === 'list' && list}
+        <p class="hint">{t('feed.list.showing', { count: list.entries.length, total: list.total })}</p>
+      {/if}
+    </div>
+
+    {#if app.feedMode === 'list'}
+      {#if list}
+        {#if list.entries.length === 0}
+          <p class="hint">{states.length === 0 ? t('feed.edition.empty') : t('feed.edition.allretained')}</p>
+        {:else}
+          <ol class="plain editions rz-trail">
+            {#each list.entries as item (listKey(item))}
+              {@render card(item, undefined, listKey(item))}
+            {/each}
+          </ol>
+          {#if list.hasMore}
+            <button type="button" class="show-more" onclick={showMore}>{t('feed.list.more')}</button>
+          {/if}
+        {/if}
+      {/if}
+    {:else if view}
       {#if lensEntries.length === 0}
         <p class="hint">{states.length === 0 ? t('feed.edition.empty') : t('feed.edition.allretained')}</p>
       {/if}
-      <div class="trail">
-        <!-- El hilo: une las entradas de la edición. Es adorno: el modo sobrio lo apaga (D112). -->
-        <svg class="vine" viewBox="0 0 24 1000" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M12 0C2 90 22 170 12 260S2 430 12 520 22 690 12 780 2 900 12 1000" />
-        </svg>
-      <ol class="plain editions">
+      <ol class="plain editions rz-trail">
         {#each view.edition.blocks as block}
           {#if block.kind === 'lens'}
             {#each block.entries as entry (refKey(entry.ref))}
               {@const item = itemOf(entry)}
               {#if item}
-                <li class="entry">
-                  <h3>{item.title}</h3>
-                  <p class="meta">{t('feed.entry.from', { source: sourceTitle(item.source) })}{item.published ? ` · ${item.published.slice(0, 10)}` : ''}{item.author ? ` · ${item.author}` : ''}</p>
-                  {#if item.summary}<p>{item.summary}</p>{/if}
-                  <WhyLine route={entry.why.route} {sourceTitle} />
-                  <div class="row">
-                    <button class="primary" title={t('feed.entry.retain.hint')} onclick={() => retain(item)}>{t('feed.entry.retain')}</button>
-                    {#if item.url}<a class="button" href={item.url} target="_blank" rel="noopener noreferrer">{t('feed.entry.open')}</a>{/if}
-                  </div>
-                </li>
+                {@render card(item, entry.why.route)}
               {/if}
             {/each}
           {:else}
             {@const own = block.with ? ownOf(block.with) : undefined}
-            <li class="interval" aria-label={t('feed.interval')}>
+            <li class="interval rz-pause" aria-label={t('feed.interval')}>
+              <div class="rz-cells" aria-hidden="true"></div>
               <h3>{t('feed.interval')}</h3>
               {#if own && block.with}
                 <p>{t('feed.interval.own')} <strong>{ownTitle(own)}</strong></p>
@@ -193,44 +478,38 @@
           {/if}
         {/each}
       </ol>
-      </div>
     {/if}
   </section>
 </section>
 
 <style>
-  .trail { position: relative; margin-top: 0.8rem; }
-  .vine { position: absolute; left: 0; top: 0.6rem; width: 1.5rem; height: calc(100% - 1.2rem); overflow: visible; opacity: var(--orn); pointer-events: none; }
-  .vine path { fill: none; stroke: var(--light); stroke-width: 1.5; opacity: 0.8; vector-effect: non-scaling-stroke; }
-  .editions { display: grid; gap: 1.1rem; padding-left: 2.6rem; position: relative; }
-  .entry, .interval { position: relative; padding: 1.1rem 1.25rem 1.25rem; border-radius: 0.25rem 1.1rem 0.25rem 1.1rem; }
-  /* El nodo del hilo, junto a cada entrada. */
-  .entry::before, .interval::before { content: ''; position: absolute; left: -2.25rem; top: 1.5rem; width: 0.75rem; height: 0.75rem; border-radius: 50%; background: var(--ground); border: 1.5px solid var(--light); }
-  .entry { background: var(--surf); border: 1px solid var(--line); display: grid; gap: 0.5rem; }
-  /* La esquina «de circuito»: adorno que se apaga con --orn. */
-  .entry::after { content: ''; position: absolute; top: 0.45rem; left: 0.45rem; width: 0.9rem; height: 0.9rem; border-left: 1px solid var(--accent); border-top: 1px solid var(--accent); opacity: calc(0.5 * var(--orn)); pointer-events: none; }
-  .entry:hover, .entry:focus-within { border-color: var(--edge); box-shadow: 0 0 1.9rem -0.8rem color-mix(in srgb, var(--accent) calc(100% * var(--orn)), transparent); }
-  .entry h3 { margin: 0; }
-  .entry p { margin: 0; }
-  .meta { color: var(--muted); font: 400 0.78rem/1.5 var(--mono); }
-  .interval { border: 1px dashed var(--edge); display: grid; gap: 0.3rem; background: color-mix(in srgb, var(--light) 6%, transparent); }
-  .interval::before { background: var(--light); }
-  .interval h3 { margin: 0; font: 500 0.95rem var(--display); color: var(--light); }
-  .interval p { margin: 0; }
+  .feed-controls button { max-width: 100%; overflow-wrap: anywhere; }
+  /* El botón activo es un panel en negativo, como los bloques blancos de una placa: tinta clara sobre el fondo oscuro. */
+  .feed-controls button[aria-pressed="true"] { background: var(--ink); color: var(--ground); border-color: var(--ink); }
+  .source-row { margin-block: 0.5rem; }
+  .show-more { margin-top: 0.8rem; }
+  .editions { display: grid; gap: 1.2rem; margin-top: 0.9rem; }
+  .entry { padding: 1.1rem 1.25rem 1.5rem; }
+  .illustrated { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: 1.1rem; align-items: start; }
+  .entry-content { overflow-wrap: anywhere; }
+  /* La miniatura, como el encapsulado de un chip: marco, relleno y un borde de metal. */
+  .thumbnail { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; padding: 3px; background: var(--ground); border: 1px solid var(--edge); border-radius: 0.4rem; }
+  .entry h3 { margin: 0 0 0.2rem; padding-right: 3rem; font: 700 1.2rem/1.2 var(--display); }
+  .entry p { margin: 0.35rem 0; }
+  .meta { color: var(--muted); font: 400 0.78rem/1.55 var(--mono); letter-spacing: 0.01em; }
+  .interval { padding: 0.9rem 1.1rem 1.1rem; }
+  .interval h3 { margin: 0; font: 600 1rem var(--display); color: var(--light); }
+  .interval p { margin-bottom: 0; max-width: 62%; }
   .between { justify-content: space-between; align-items: center; }
-  details.panel { border: 1px solid var(--line); border-radius: 0.25rem 0.9rem 0.25rem 0.9rem; padding: 0 1rem; background: var(--surf); }
-  details.panel[open] { padding-bottom: 1rem; }
-  details.panel summary { font: 600 1rem var(--display); cursor: pointer; min-height: 3rem; display: flex; align-items: center; }
-  details.panel summary::after { content: '+'; margin-left: auto; font: 400 1.5rem/1 var(--body); color: var(--muted); }
+  details.panel { position: relative; border: 1px solid var(--edge); border-radius: 0.25rem 1rem 0.25rem 1rem; padding: 0.7rem 1rem; background: var(--surf); }
+  details.panel summary { font: 700 1.05rem var(--display); cursor: pointer; min-height: 1.8rem; display: flex; align-items: center; }
+  details.panel summary::after { content: '+'; margin-left: auto; font: 400 1.5rem/1 var(--body); color: var(--accent); }
   details.panel[open] summary::after { content: '\2212'; }
-  .status { min-height: 1.5rem; }
-  .src { display: flex; flex-wrap: wrap; gap: 0.1rem 0.8rem; align-items: baseline; }
-  .src .hint { margin: 0; }
-  /* En móvil el hilo se estrecha para que las tarjetas ganen ancho. */
+  .source-row .row { align-items: center; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .ok { color: var(--light); font-weight: 500; }
   @media (max-width: 420px) {
-    .vine { width: 1rem; }
-    .editions { padding-left: 1.5rem; gap: 0.9rem; }
-    .entry::before, .interval::before { left: -1.375rem; }
-    .entry, .interval { padding: 1rem 1rem 1.1rem; }
+    .illustrated { grid-template-columns: minmax(0, 1fr); }
+    .entry { padding: 1rem 1rem 1.5rem; }
   }
 </style>

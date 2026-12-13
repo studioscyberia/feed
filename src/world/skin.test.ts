@@ -5,7 +5,9 @@ import { contrast, parseHex, toHex } from './tokens';
 import { DEFAULT_SKIN, deriveSkin, type Skin } from './skin';
 import { seededRandom } from '../feed/fold';
 
-const css = readFileSync(fileURLToPath(new URL('../app/app.css', import.meta.url)), 'utf8');
+const appDir = fileURLToPath(new URL('../app/', import.meta.url));
+const css = readFileSync(appDir + 'app.css', 'utf8');
+const skinCss = readFileSync(appDir + 'skin.css', 'utf8');
 
 /** Mezcla en sRGB, como `color-mix(in srgb, a p%, b)`: sirve para medir los fondos con tinte que usa el CSS. */
 function mix(a: string, pct: number, b: string): string {
@@ -24,10 +26,13 @@ function checkReadable(c: string, skin: Skin) {
     expect(contrast(edge, bg), `borde con ${c}`).toBeGreaterThanOrEqual(3);
   }
   expect(contrast(onAccent, accent), `texto sobre el acento con ${c}`).toBeGreaterThanOrEqual(4.5);
-  // Fondos con tinte que pinta el CSS: el aviso de error, el aviso de frase débil, la pausa del flujo.
+  // Fondos con tinte que pinta el CSS: el aviso de error, el aviso de frase débil, la pausa del flujo, la tarjeta y el botón al pasar el ratón.
   expect(contrast(ink, mix(danger, 0.14, surf)), `tinta sobre el aviso con ${c}`).toBeGreaterThanOrEqual(4.5);
   expect(contrast(ink, mix(light, 0.08, surf)), `tinta sobre la pausa con ${c}`).toBeGreaterThanOrEqual(4.5);
   expect(contrast(muted, mix(light, 0.08, surf)), `atenuado sobre la pausa con ${c}`).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(ink, mix(accent, 0.09, surf)), `tinta sobre la tarjeta con ${c}`).toBeGreaterThanOrEqual(7);
+  expect(contrast(muted, mix(accent, 0.09, surf)), `atenuado sobre la tarjeta con ${c}`).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(ink, mix(accent, 0.12, surf)), `tinta sobre el botón al pasar el ratón con ${c}`).toBeGreaterThanOrEqual(7);
 }
 
 describe('la piel Micelio', () => {
@@ -73,14 +78,25 @@ describe('la hoja de estilos', () => {
     expect(read('muted')).toBe(DEFAULT_SKIN.muted);
     expect(read('accent')).toBe(DEFAULT_SKIN.accent);
     expect(read('light')).toBe(DEFAULT_SKIN.light);
+    expect(read('cell')).toBe(DEFAULT_SKIN.cell);
     expect(read('on-accent')).toBe(DEFAULT_SKIN.onAccent);
     expect(read('danger')).toBe(DEFAULT_SKIN.danger);
   });
 
-  it('nada de terceros: las fuentes son archivos del repositorio y no hay direcciones externas', () => {
-    expect(css).not.toMatch(/https?:\/\//);
+  it('nada de terceros: las fuentes y los dibujos son archivos del repositorio y no hay direcciones externas', () => {
+    for (const sheet of [css, skinCss]) expect(sheet).not.toMatch(/https?:\/\//);
     const files = [...css.matchAll(/url\('\.\/(fonts\/[^']+)'\)/g)].map((m) => m[1]!);
     expect(files.length).toBe(4);
-    for (const f of files) expect(existsSync(fileURLToPath(new URL(`../app/${f}`, import.meta.url))), f).toBe(true);
+    const drawings = [...skinCss.matchAll(/url\('\.\/(skin\/[^']+)'\)/g)].map((m) => m[1]!);
+    expect(drawings.length).toBeGreaterThan(5);
+    for (const f of [...files, ...drawings]) expect(existsSync(appDir + f), f).toBe(true);
+  });
+
+  it('los adornos se apagan con --orn y con el modo sobrio', () => {
+    // Todo adorno multiplica su opacidad por --orn, o se oculta cuando data-skin es «sober».
+    expect(css).toMatch(/:root\[data-skin='sober'\]\s*\{\s*--orn:\s*0/);
+    expect(skinCss).toMatch(/data-skin='sober'\] body::before/);
+    expect(skinCss).toMatch(/data-skin='sober'\] \.rz-board::after/);
+    for (const rule of skinCss.match(/opacity:[^;]+;/g) ?? []) expect(rule, rule).toContain('--orn');
   });
 });
