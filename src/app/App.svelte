@@ -27,6 +27,8 @@
     const root = document.documentElement;
     for (const [key, name] of Object.entries(cssVars)) root.style.setProperty(name, app.skin[key as keyof typeof cssVars]);
     root.dataset.skin = app.sober ? 'sober' : 'micelio';
+    // La disposición de la pantalla: «consola» (carril lateral en pantallas anchas) o «cristal» (una columna).
+    root.dataset.vista ??= 'consola';
   });
 </script>
 

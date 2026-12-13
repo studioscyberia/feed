@@ -33,6 +33,10 @@ function checkReadable(c: string, skin: Skin) {
   expect(contrast(ink, mix(accent, 0.09, surf)), `tinta sobre la tarjeta con ${c}`).toBeGreaterThanOrEqual(7);
   expect(contrast(muted, mix(accent, 0.09, surf)), `atenuado sobre la tarjeta con ${c}`).toBeGreaterThanOrEqual(4.5);
   expect(contrast(ink, mix(accent, 0.12, surf)), `tinta sobre el botón al pasar el ratón con ${c}`).toBeGreaterThanOrEqual(7);
+  // El cristal de las tarjetas deja pasar, borroso, hasta un 12 % del color del acento.
+  for (const [name, color] of [['atenuado', muted], ['luz', light]] as const) {
+    expect(contrast(color, mix(accent, 0.12, surf)), `${name} sobre el cristal con ${c}`).toBeGreaterThanOrEqual(4.5);
+  }
 }
 
 describe('la piel Micelio', () => {

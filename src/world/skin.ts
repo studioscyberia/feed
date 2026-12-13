@@ -60,6 +60,12 @@ function fit(h: number, s: number, l: number, grounds: string[], min: number, di
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+/** Mezcla en sRGB, como `color-mix(in srgb, a p%, b)` en CSS. */
+function mix(a: string, p: number, b: string): string {
+  const [ra, rb] = [parseHex(a)!, parseHex(b)!];
+  return toHex(ra.map((v, i) => v * p + rb[i]! * (1 - p)) as [number, number, number]);
+}
+
 export const deriveSkin = (mark: Mark): Skin => {
   const rgb = (mark.kind === 'color' ? parseHex(mark.value) : null) ?? parseHex(SKIN_COLOR)!;
   const [h, s0] = rgbToHsl(rgb);
@@ -72,15 +78,19 @@ export const deriveSkin = (mark: Mark): Skin => {
   const surf = hex(h, k * 0.62, 0.09);
   const grounds = [ground, surf];
   const accent = fit(h, Math.max(s, 0.85), 0.68, grounds, 4.5, 1);
+  // El cristal de las tarjetas deja ver, muy borrosos, los resplandores de color que hay detrás:
+  // el texto atenuado y la luz se miden también contra ese fondo tintado.
+  const cristal = mix(accent, 0.12, surf);
+  const leibles = [ground, surf, cristal];
   return {
     ground,
     surf,
     line: hex(h, s * 0.5, 0.2),
     edge: fit(h, s * 0.45, 0.5, grounds, 3, 1),
     ink: hex(h, 0.3, 0.94),
-    muted: fit(h, 0.22, 0.66, grounds, 4.5, 1),
+    muted: fit(h, 0.22, 0.66, leibles, 4.5, 1),
     accent,
-    light: fit(lightHue(h), 0.85, 0.66, grounds, 4.5, 1),
+    light: fit(lightHue(h), 0.85, 0.66, leibles, 4.5, 1),
     cell: hex(352, 0.82, 0.5),
     onAccent: contrast(ground, accent) >= 4.5 ? ground : '#000000',
     danger: fit(8, 0.82, 0.7, grounds, 4.5, 1),

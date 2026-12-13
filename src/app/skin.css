@@ -9,7 +9,8 @@
 
 /* --- La página: placa tenue en los márgenes y resplandores de color ------------------------------------------ */
 
-html { background: var(--ground); overflow-x: clip; }
+html { --velo: 52%; background: var(--ground); overflow-x: clip; }
+:root[data-vista='consola'] { --velo: 0%; }
 body { background: none; position: relative; overflow-x: clip; }
 
 /* La placa de circuito, fija al fondo. */
@@ -24,7 +25,7 @@ body::before {
 body::after {
   content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background:
-    linear-gradient(90deg, transparent calc(50% - 31rem), color-mix(in srgb, var(--ground) 80%, transparent) calc(50% - 25rem), color-mix(in srgb, var(--ground) 80%, transparent) calc(50% + 25rem), transparent calc(50% + 31rem)),
+    linear-gradient(90deg, transparent calc(50% - 31rem), color-mix(in srgb, var(--ground) var(--velo), transparent) calc(50% - 25rem), color-mix(in srgb, var(--ground) var(--velo), transparent) calc(50% + 25rem), transparent calc(50% + 31rem)),
     radial-gradient(42rem 30rem at 0% 0%, color-mix(in srgb, var(--accent) calc(40% * var(--orn)), transparent), transparent 72%),
     radial-gradient(38rem 28rem at 100% 100%, color-mix(in srgb, var(--light) calc(34% * var(--orn)), transparent), transparent 72%);
 }
@@ -49,9 +50,6 @@ body::after {
   -webkit-mask: url('./skin/disco.svg') center / 100% 100% no-repeat;
   mask: url('./skin/disco.svg') center / 100% 100% no-repeat;
 }
-@media (max-width: 420px) {
-  .rz-cells { width: 6.4rem; height: 2.7rem; }
-}
 @media (max-width: 760px) {
   .rz-hero { width: 15rem; right: -5.5rem; top: -2rem; opacity: calc(0.42 * var(--orn)); }
 }
@@ -75,19 +73,51 @@ body::after {
 }
 :root[data-skin='sober'] .plain.rz-trail { padding-left: 0; }
 
-/* --- La tarjeta: una placa enchufada al tronco por una vía ---------------------------------------------------- */
+/* --- La tarjeta: un panel de cristal con las esquinas cortadas, enchufado al tronco por una vía ---------------- */
 
-.rz-board {
-  position: relative; isolation: isolate;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) calc(13% * var(--orn)), var(--surf)), var(--surf) 62%);
-  border: 1px solid var(--line);
-  border-radius: 0.25rem 1.1rem 0.25rem 1.1rem;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ground) 80%, transparent);
+.rz-board { position: relative; isolation: isolate; counter-increment: unidad; }
+.rz-board:hover, .rz-board:focus-within { box-shadow: 0 0 2.8rem -1.2rem color-mix(in srgb, var(--accent) calc(100% * var(--orn)), transparent); }
+
+/*
+ * El cristal. Es una capa propia (`.rz-glass`, o el propio panel en `.rz-pane`) y no la tarjeta entera por dos razones:
+ * `clip-path` recortaría el brote de micelio que sale por fuera, y un `filter` o un `clip-path` en un ancestro
+ * dejaría sin efecto el `backdrop-filter` de la capa de dentro.
+ */
+.rz-glass, .rz-pane {
+  --cut: 1.1rem;
+  --glass: 74%;
+  --ln: var(--edge);
+  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+  background:
+    linear-gradient(var(--accent), var(--accent)) 0 0 / 0.9rem 1px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) 0 0 / 1px 0.9rem no-repeat,
+    linear-gradient(var(--accent), var(--accent)) 100% 100% / 0.9rem 1px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) 100% 100% / 1px 0.9rem no-repeat,
+    repeating-linear-gradient(0deg, color-mix(in srgb, #fff calc(2.2% * var(--orn)), transparent) 0 1px, transparent 1px 4px),
+    linear-gradient(150deg, color-mix(in srgb, var(--accent) calc(18% * var(--orn)), transparent), color-mix(in srgb, var(--light) calc(8% * var(--orn)), transparent) 55%, transparent 92%),
+    color-mix(in srgb, var(--surf) var(--glass), transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ln) 70%, transparent), inset 0 1px 0 color-mix(in srgb, #fff 12%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(1.5);
+  backdrop-filter: blur(12px) saturate(1.5);
 }
-.rz-board:hover, .rz-board:focus-within {
-  border-color: var(--edge);
-  box-shadow: 0 0 2.4rem -1rem color-mix(in srgb, var(--accent) calc(100% * var(--orn)), transparent);
+.rz-glass { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.rz-pane { position: relative; }
+.rz-board:hover > .rz-glass, .rz-board:focus-within > .rz-glass, .rz-pane:focus-within { --ln: var(--accent); }
+/* El trazo del corte en diagonal (el recorte no lo dibuja solo). */
+.rz-glass::before, .rz-glass::after, .rz-pane::before, .rz-pane::after {
+  content: ''; position: absolute; width: var(--cut); height: var(--cut); pointer-events: none;
+  background: linear-gradient(to top right, transparent calc(50% - 1px), var(--ln) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
 }
+.rz-glass::before, .rz-pane::before { top: 0; right: 0; }
+.rz-glass::after, .rz-pane::after { bottom: 0; left: 0; }
+/* Sin soporte de desenfoque, el cristal se vuelve casi opaco: el texto manda. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .rz-glass, .rz-pane { --glass: 94%; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .rz-glass, .rz-pane { --glass: 100%; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
 /* El brote de micelio que sale del tronco y acaba en una vía (con núcleo rojo) en el borde de la tarjeta. */
 .rz-trail > .rz-board::before, .rz-trail > .rz-pause::before {
   content: ''; position: absolute; z-index: -1; pointer-events: none;
@@ -102,39 +132,95 @@ body::after {
 /* Las pistas que asoman por la esquina; se desvanecen antes de llegar al texto. */
 .rz-board::after {
   content: ''; position: absolute; z-index: -1; pointer-events: none;
-  right: 0; top: 0; width: 9.4rem; height: 4.4rem;
+  right: 1.1rem; top: 0; width: 8.6rem; height: 4rem;
   background: linear-gradient(90deg, var(--light), var(--accent));
   opacity: calc(0.7 * var(--orn));
   -webkit-mask: url('./skin/esquina.svg') 100% 0 / 100% 100% no-repeat;
   mask: url('./skin/esquina.svg') 100% 0 / 100% 100% no-repeat;
 }
+@media (max-width: 520px) {
+  /* En una tarjeta estrecha las pistas de la esquina tapan el texto: se achican y se apagan. */
+  .rz-board::after { width: 4.4rem; height: 2.2rem; right: 0.9rem; opacity: calc(0.4 * var(--orn)); }
+}
 /* La referencia de la placa («U01», «U02»…): cuenta las tarjetas. Es solo un rótulo, y va oculta a los lectores de pantalla. */
-.rz-tag { position: absolute; right: 0.9rem; bottom: 0.55rem; pointer-events: none; font: 500 0.6875rem/1 var(--mono); letter-spacing: 0.08em; color: var(--muted); opacity: calc(0.85 * var(--orn)); }
-.rz-board { counter-increment: unidad; }
+.rz-tag { position: absolute; right: 1.5rem; bottom: 0.6rem; pointer-events: none; font: 500 0.6875rem/1 var(--mono); letter-spacing: 0.08em; color: var(--muted); opacity: calc(0.85 * var(--orn)); }
 .rz-tag::before { content: 'U' counter(unidad, decimal-leading-zero); }
-:root[data-skin='sober'] .rz-tag { display: none; }
+
+/* La miniatura, como una ventana de la consola: esquinas de mira y un velo del color de la piel que la une al resto. */
+.rz-view { position: relative; display: block; }
+.rz-view::before {
+  content: ''; position: absolute; inset: -4px; pointer-events: none; z-index: 1; opacity: var(--orn);
+  background:
+    linear-gradient(var(--accent), var(--accent)) 0 0 / 0.8rem 2px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) 0 0 / 2px 0.8rem no-repeat,
+    linear-gradient(var(--accent), var(--accent)) 100% 0 / 0.8rem 2px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) 100% 0 / 2px 0.8rem no-repeat,
+    linear-gradient(var(--accent), var(--accent)) 0 100% / 0.8rem 2px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) 0 100% / 2px 0.8rem no-repeat,
+    linear-gradient(var(--accent), var(--accent)) 100% 100% / 0.8rem 2px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) 100% 100% / 2px 0.8rem no-repeat;
+}
+.rz-view::after {
+  content: ''; position: absolute; inset: 4px; border-radius: 0.3rem; pointer-events: none; opacity: var(--orn); mix-blend-mode: soft-light;
+  background: linear-gradient(135deg, var(--accent), transparent 70%), repeating-linear-gradient(0deg, rgb(0 0 0 / 0.35) 0 1px, transparent 1px 3px);
+}
+
+/* --- El carril de mando: las fuentes y las vistas, agrupadas ----------------------------------------------------- */
+
+.rz-rail { display: grid; gap: 1rem; }
+.rz-pane { padding: 1rem 1.15rem 1.15rem; }
+.rz-pane h2 { margin-top: 0; }
+.rz-mode { gap: 0; padding: 3px; width: fit-content; max-width: 100%; border: 1px solid var(--edge); border-radius: 0.25rem 0.9rem; background: color-mix(in srgb, var(--ground) 55%, transparent); flex-wrap: nowrap; }
+.row.rz-mode > button { flex: 1 0 auto; white-space: nowrap; padding: 0.15rem 1.1rem; border: 0; border-radius: 0.2rem 0.7rem; min-height: 2.4rem; background: transparent; box-shadow: none; }
+.row.rz-mode > button:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.row.rz-mode > button[aria-pressed='true'] { background: var(--ink); color: var(--ground); }
+.row.rz-chips > button { flex: 0 1 auto; min-height: 2.25rem; padding: 0.15rem 0.85rem; border-radius: 999px; font-size: 0.85rem; }
+.source-row strong::before {
+  content: ''; display: inline-block; width: 0.5rem; height: 0.5rem; margin-right: 0.5rem; border-radius: 50%; background: var(--muted);
+}
+.source-row[data-state='ok'] strong::before { background: var(--light); box-shadow: 0 0 0.6rem color-mix(in srgb, var(--light) calc(100% * var(--orn)), transparent); }
+.source-row[data-state='error'] strong::before { background: var(--danger); box-shadow: 0 0 0.6rem color-mix(in srgb, var(--danger) calc(100% * var(--orn)), transparent); }
+
+/* La vista «consola»: el carril a un lado y el flujo al otro (solo en pantallas anchas). */
+@media (min-width: 980px) {
+  :root[data-vista='consola'] .shell main { max-width: 76rem; }
+  :root[data-vista='consola'] .rz-shell { display: grid; grid-template-columns: 19.5rem minmax(0, 1fr); gap: 2rem; align-items: start; }
+  :root[data-vista='consola'] .rz-rail { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; padding: 2px; scrollbar-width: thin; }
+  :root[data-vista='consola'] .source-row .row.between { flex-direction: column; align-items: flex-start; gap: 0.4rem; }
+  :root[data-vista='consola'] .rz-hero { top: -3rem; right: -6.5rem; }
+}
 
 /* --- La pausa: un racimo de células ----------------------------------------------------------------------------- */
 
-.rz-pause {
-  position: relative; isolation: isolate;
-  border: 1px dashed var(--edge);
-  border-radius: 0.25rem 1.1rem 0.25rem 1.1rem;
-  background: color-mix(in srgb, var(--light) 8%, var(--surf));
-  overflow: visible;
-}
+.rz-pause { position: relative; isolation: isolate; }
+.rz-pause > .rz-glass { --glass: 58%; }
 .rz-cells { position: absolute; z-index: -1; right: 0.8rem; bottom: 0.4rem; width: 9rem; height: 3.8rem; pointer-events: none; opacity: calc(0.95 * var(--orn)); }
 .rz-cells::before, .rz-cells::after { content: ''; position: absolute; inset: 0; }
 .rz-cells::before { background: var(--light); -webkit-mask: url('./skin/celulas.svg') center / 100% 100% no-repeat; mask: url('./skin/celulas.svg') center / 100% 100% no-repeat; }
 .rz-cells::after { background: var(--cell); -webkit-mask: url('./skin/celulas-nucleo.svg') center / 100% 100% no-repeat; mask: url('./skin/celulas-nucleo.svg') center / 100% 100% no-repeat; }
+@media (max-width: 420px) {
+  .rz-cells { width: 6.4rem; height: 2.7rem; }
+}
 
 /* --- Modo sobrio: nada de lo anterior se pinta --------------------------------------------------------------- */
 
 :root[data-skin='sober'] body::before,
 :root[data-skin='sober'] body::after,
 :root[data-skin='sober'] .rz-hero,
-:root[data-skin='sober'] .rz-cells { display: none; }
+:root[data-skin='sober'] .rz-cells,
+:root[data-skin='sober'] .rz-view::before,
+:root[data-skin='sober'] .rz-view::after,
+:root[data-skin='sober'] .rz-glass::before,
+:root[data-skin='sober'] .rz-glass::after,
+:root[data-skin='sober'] .rz-pane::before,
+:root[data-skin='sober'] .rz-pane::after,
 :root[data-skin='sober'] .rz-board::before,
 :root[data-skin='sober'] .rz-board::after,
 :root[data-skin='sober'] .rz-pause::before { display: none; }
-:root[data-skin='sober'] .rz-board { background: var(--surf); }
+:root[data-skin='sober'] .rz-glass,
+:root[data-skin='sober'] .rz-pane {
+  clip-path: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 0.6rem;
+  background: var(--surf); box-shadow: inset 0 0 0 1px var(--line);
+}
+:root[data-skin='sober'] .rz-board:hover, :root[data-skin='sober'] .rz-board:focus-within { box-shadow: none; }
+:root[data-skin='sober'] .rz-tag { display: none; }

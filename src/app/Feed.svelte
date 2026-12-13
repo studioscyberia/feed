@@ -290,11 +290,12 @@
   {@const seconds = item.extra?.durationSeconds}
   {@const duration = typeof seconds === 'number' ? formatDuration(seconds) : ''}
   <li class="entry rz-board" class:illustrated={thumbnail}>
+    <span class="rz-glass" aria-hidden="true"></span>
     <span class="rz-tag" aria-hidden="true"></span>
     {#if thumbnail}
       <!-- Amenaza 12: el servidor de la imagen ve la IP al cargarla.
            La carga diferida espera a que se acerque a la vista y no-referrer omite la página de origen. -->
-      <img class="thumbnail" src={thumbnail.url} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
+      <span class="rz-view"><img class="thumbnail" src={thumbnail.url} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" /></span>
     {/if}
     <div class="entry-content">
       {#if key === undefined}
@@ -328,7 +329,9 @@
   <div class="rz-hero" aria-hidden="true"></div>
   <h1 id="feed-title">{t('feed.title')}</h1>
 
-  <details class="panel" open={states.length === 0}>
+  <div class="rz-shell">
+  <div class="rz-rail">
+  <details class="panel rz-pane" open={states.length === 0}>
     <summary>{t('feed.add.title')}</summary>
     <form onsubmit={submit} class="stack">
       <div class="field">
@@ -367,7 +370,7 @@
     {#if problem}<p class="error" role="alert">{problem}</p>{/if}
   </div>
 
-  <section aria-labelledby="sources-title">
+  <section aria-labelledby="sources-title" class="rz-pane">
     <div class="row between">
       <h2 id="sources-title" tabindex="-1" bind:this={sourcesTitle}>{t('feed.sources.title')}</h2>
       {#if states.length}<button disabled={busy} onclick={refreshAll}>{busyAction === 'collect' ? t('feed.refresh.busy') : t('feed.refresh')}</button>{/if}
@@ -377,7 +380,7 @@
     {:else}
       <ul class="plain">
         {#each states as s (s.source.id)}
-          <li class="source-row">
+          <li class="source-row" data-state={s.lastError ? 'error' : s.lastOk ? 'ok' : 'new'}>
             <div class="row between">
               <div>
                 <strong id={`source-title-${s.source.id}`}>{s.source.title}</strong>
@@ -402,16 +405,18 @@
     {/if}
   </section>
 
-  <div class="row feed-controls" role="group" aria-label={t('feed.mode.label')}>
+  <div class="row feed-controls rz-mode" role="group" aria-label={t('feed.mode.label')}>
     <button type="button" aria-pressed={app.feedMode === 'list'} onclick={(event) => selectMode('list', event.currentTarget)}>{t('feed.mode.list')}</button>
     <button type="button" aria-pressed={app.feedMode === 'edition'} onclick={(event) => selectMode('edition', event.currentTarget)}>{t('feed.mode.edition')}</button>
   </div>
+  </div>
 
+  <div class="rz-stream">
   <section bind:this={listSection} aria-labelledby={app.feedMode === 'list' ? 'list-title' : 'edition-title'}>
     {#if app.feedMode === 'list'}
       <h2 id="list-title" class="visually-hidden" tabindex="-1">{t('feed.mode.list')}</h2>
       {#if activeSources.length}
-        <div class="row feed-controls" role="group" aria-label={t('feed.sources.title')}>
+        <div class="row feed-controls rz-chips" role="group" aria-label={t('feed.sources.title')}>
           <button type="button" aria-pressed={!sourceId} onclick={(event) => selectSource(undefined, event.currentTarget)}>{t('feed.list.all')}</button>
           {#each activeSources as { source } (source.id)}
             <button type="button" aria-pressed={sourceId === source.id} title={source.title} onclick={(event) => selectSource(source.id, event.currentTarget)}>
@@ -466,6 +471,7 @@
           {:else}
             {@const own = block.with ? ownOf(block.with) : undefined}
             <li class="interval rz-pause" aria-label={t('feed.interval')}>
+              <span class="rz-glass" aria-hidden="true"></span>
               <div class="rz-cells" aria-hidden="true"></div>
               <h3>{t('feed.interval')}</h3>
               {#if own && block.with}
@@ -480,6 +486,8 @@
       </ol>
     {/if}
   </section>
+  </div>
+  </div>
 </section>
 
 <style>
@@ -488,21 +496,23 @@
   .feed-controls button[aria-pressed="true"] { background: var(--ink); color: var(--ground); border-color: var(--ink); }
   .source-row { margin-block: 0.5rem; }
   .show-more { margin-top: 0.8rem; }
-  .editions { display: grid; gap: 1.2rem; margin-top: 0.9rem; }
-  .entry { padding: 1.1rem 1.25rem 1.5rem; }
-  .illustrated { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: 1.1rem; align-items: start; }
+  .editions { display: grid; gap: 1.3rem; margin-top: 1rem; }
+  .entry { padding: 1.3rem 1.6rem 1.9rem; }
+  .illustrated { display: grid; grid-template-columns: minmax(0, 9.5rem) minmax(0, 1fr); gap: 1.3rem; align-items: start; }
   .entry-content { overflow-wrap: anywhere; }
-  /* La miniatura, como el encapsulado de un chip: marco, relleno y un borde de metal. */
-  .thumbnail { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; padding: 3px; background: var(--ground); border: 1px solid var(--edge); border-radius: 0.4rem; }
-  .entry h3 { margin: 0 0 0.2rem; padding-right: 3rem; font: 700 1.2rem/1.2 var(--display); }
-  .entry p { margin: 0.35rem 0; }
-  .meta { color: var(--muted); font: 400 0.78rem/1.55 var(--mono); letter-spacing: 0.01em; }
-  .interval { padding: 0.9rem 1.1rem 1.1rem; }
+  /* El encapsulado de un chip: marco, relleno y un borde de metal. */
+  .thumbnail { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border: 1px solid var(--edge); border-radius: 0.3rem; }
+  .entry h3 { margin: 0 0 0.3rem; padding-right: 3rem; font: 700 1.25rem/1.2 var(--display); }
+  .entry p { margin: 0.4rem 0; }
+  .entry-content > p:not(.meta) { line-height: 1.65; }
+  .meta { color: var(--muted); font: 400 0.78rem/1.55 var(--mono); letter-spacing: 0.02em; }
+  .meta::before { content: '\25C6' / ''; color: var(--accent); margin-right: 0.45rem; font-size: 0.6rem; vertical-align: 0.12em; }
+  .interval { padding: 1rem 1.4rem 1.3rem; }
   .interval h3 { margin: 0; font: 600 1rem var(--display); color: var(--light); }
   .interval p { margin-bottom: 0; max-width: 62%; }
   .between { justify-content: space-between; align-items: center; }
-  details.panel { position: relative; border: 1px solid var(--edge); border-radius: 0.25rem 1rem 0.25rem 1rem; padding: 0.7rem 1rem; background: var(--surf); }
   details.panel summary { font: 700 1.05rem var(--display); cursor: pointer; min-height: 1.8rem; display: flex; align-items: center; }
+  details.panel { padding: 0.8rem 1.15rem; }
   details.panel summary::after { content: '+'; margin-left: auto; font: 400 1.5rem/1 var(--body); color: var(--accent); }
   details.panel[open] summary::after { content: '\2212'; }
   .source-row .row { align-items: center; }
@@ -510,6 +520,6 @@
   .ok { color: var(--light); font-weight: 500; }
   @media (max-width: 420px) {
     .illustrated { grid-template-columns: minmax(0, 1fr); }
-    .entry { padding: 1rem 1rem 1.5rem; }
+    .entry { padding: 1.1rem 1.1rem 1.8rem; }
   }
 </style>
