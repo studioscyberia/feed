@@ -1,0 +1,70 @@
+# Comprobaciones del proyecto. Se ejecutan en cada pull request y a mano desde la pestaña Actions.
+# El escritorio de Windows solo se construye a mano (workflow_dispatch con «desktop» activado):
+# es lo más lento y no hace falta en cada cambio.
+name: ci
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      desktop:
+        description: 'Construir también el .exe de Windows y guardarlo como archivo descargable'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: tipos, pruebas y construcción web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify
+
+  rust-check:
+    name: el shell Tauri compila en Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Paquetes del sistema que pide Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: cargo check
+        working-directory: src-tauri
+        run: cargo check --locked
+
+  desktop-windows:
+    name: .exe de Windows
+    if: github.event_name == 'workflow_dispatch' && inputs.desktop
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Construir sin instalador
+        run: pnpm tauri build --no-bundle
+      - name: Tamaño del ejecutable
+        shell: bash
+        run: ls -l src-tauri/target/release/feed-rizomatico-prototipo.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feed-rizomatico-windows
+          path: src-tauri/target/release/feed-rizomatico-prototipo.exe
+          if-no-files-found: error

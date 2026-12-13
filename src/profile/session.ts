@@ -19,6 +19,7 @@ import { packBundle, unpackBundle, BUNDLE_EXTENSION } from '../stores/bundle';
 import { deriveTokens } from '../world/tokens';
 
 export const APP = { app: 'feed-rizomatico', version: '0.0.1' } as const;
+const defaultDecay = (): ProfileManifest['decay'] => ({ sedimentDays: 30, territoryDays: null });
 
 export class ProfileSession {
   private savedVersion: number;
@@ -64,8 +65,8 @@ export class ProfileSession {
     return { blob, filename: `mundo-${now.slice(0, 10)}${BUNDLE_EXTENSION}`, files };
   }
 
-  markSaved(): void {
-    this.savedVersion = this.store.version;
+  markSaved(version = this.store.version): void {
+    this.savedVersion = version;
   }
 
   /** En un equipo ajeno no queda nada: la copia de trabajo está en memoria, así que cerrar la suelta. */
@@ -106,7 +107,7 @@ export async function createProfile(opts: CreateOptions): Promise<Created> {
     created: now,
     writtenBy: { ...APP },
     mirrors: [],
-    decay: { sedimentDays: 30, territoryDays: null },
+    decay: defaultDecay(),
   };
   const tokens = { ...deriveTokens(opts.mark), title: name };
   const world: WorldManifest = {
@@ -134,6 +135,27 @@ export async function createProfile(opts: CreateOptions): Promise<Created> {
   return { session: new ProfileSession(store, manifest, keyring, 'own', signer, clock), words: seedToWords(seed) };
 }
 
+/** Abre un perfil local dedicado al feed. */
+export async function openFeedProfile(clock: () => string = () => new Date().toISOString()): Promise<ProfileSession> {
+  const now = clock();
+  const store = new MemoryStore(clock);
+  const manifest: ProfileManifest = {
+    schema: SCHEMA_VERSION,
+    modules: ['feed'],
+    id: newNodeId(),
+    created: now,
+    writtenBy: { ...APP },
+    mirrors: [],
+    decay: defaultDecay(),
+  };
+  const recipe = storedFrom(starterRecipe(newNodeId(), now));
+  await store.apply([
+    { op: 'put', path: LAYOUT.manifest, data: json(manifest) },
+    { op: 'put', path: recipe.path, data: codec.serialize(recipe) },
+  ]);
+  return new ProfileSession(store, manifest, null, 'own', null, clock);
+}
+
 export class OpenError extends Error {
   constructor(
     readonly code: 'not-a-bundle' | 'unknown-schema' | 'no-profile',
@@ -143,12 +165,21 @@ export class OpenError extends Error {
   }
 }
 
+/** Identifica el JSON roto de profile.json durante la apertura. */
+export class ProfileSyntaxError extends SyntaxError {}
+
 export async function openFromBundle(bytes: Uint8Array, device: DeviceTrust = 'own', clock: () => string = () => new Date().toISOString()): Promise<ProfileSession> {
   const store = new MemoryStore(clock);
   await unpackBundle(bytes, store);
   const raw = await readText(store, LAYOUT.manifest);
   if (!raw) throw new OpenError('no-profile', 'La maleta no trae profile.json: no parece un perfil.');
-  const manifest = JSON.parse(raw) as ProfileManifest;
+  let manifest: ProfileManifest;
+  try {
+    manifest = JSON.parse(raw) as ProfileManifest;
+  } catch (error) {
+    if (error instanceof SyntaxError) throw new ProfileSyntaxError(error.message, { cause: error });
+    throw error;
+  }
   if (typeof manifest.schema !== 'number' || manifest.schema > SCHEMA_VERSION) {
     throw new OpenError('unknown-schema', 'Este perfil viene de una versión más nueva de la app. No se abre para no dañarlo.');
   }

@@ -5,12 +5,23 @@
  * registro de salidas si se le pasa uno.
  */
 import type { FetchRequest, FetchResponse, Transport, TransportError } from '../contracts';
+import { t } from '../app/i18n';
+
+export interface FetchRequestWithRedirect extends FetchRequest {
+  /** Devuelve la primera respuesta, sin pedir el destino de una redirección. */
+  redirect?: 'manual';
+}
 
 export class TransportFailure extends Error {
+  // Una recolección fallida puede mantener en disco los datos de la corrida anterior.
+  preserveSourceState = false;
+
   constructor(readonly error: TransportError) {
     super(error.message);
   }
 }
+
+export class RequestBudgetFailure extends TransportFailure {}
 
 export interface OutboundLog {
   (entry: { purpose: 'collect'; host: string; ok: boolean; bytesOut: number }): void;
@@ -33,7 +44,10 @@ export class LocalCollectorTransport implements Transport {
     }
   }
 
-  async fetch(req: FetchRequest): Promise<FetchResponse> {
+  async fetch(req: FetchRequestWithRedirect): Promise<FetchResponse> {
+    if (req.redirect === 'manual') {
+      throw new TransportFailure({ code: 'blocked', url: req.url, message: t('feed.recipe.error.web-redirect') });
+    }
     const q = new URLSearchParams({ url: req.url, maxBytes: String(req.maxBytes), timeoutMs: String(req.timeoutMs) });
     if (req.conditional?.etag) q.set('etag', req.conditional.etag);
     if (req.conditional?.lastModified) q.set('lastModified', req.conditional.lastModified);

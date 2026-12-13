@@ -53,7 +53,7 @@ flowchart TB
 | A10: si un mundo publicado puede conectarse a servidores que declara | `decisiones.md`; lo prepara la tarea T3-SG1 |
 | A02: el piso legal antes de abrir la red | `decisiones.md` |
 | Las 13 piezas tuyas por reescribir | `aprendizaje/pendientes.md` |
-| Lo no guardado se pierde al recargar la pestaña | P23 de `decisiones-provisionales.md`; conviene resolverlo antes de probar con personas |
+| Falta una salida explícita para quitar el feed de un navegador ajeno | D114 de `decisiones.md`: el guardado en OPFS ya evita perder lo no guardado (P23), pero el perfil queda en ese navegador |
 
 ## Si quieres más detalle
 
