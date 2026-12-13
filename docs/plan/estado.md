@@ -20,7 +20,7 @@ Encargo: `../prompt-fable-territorio.md`. El usuario lo cambió en la primera ro
 | Plan | Hecho en `10-territorio.md`: quince fichas en cuatro cortes, el prototipo PT1 y seis encargos de arranque |
 | El inicio como flujo, por tramos o sin fin | Hecho: D109, `ProfileManifest.flow` en `src/contracts/perfil.ts` y la ficha T3-A5 |
 | Caducidad modulable y continuación del flujo | Hecho: D110 y D111. El plazo `null` («no caduca») ya se respeta en `src/profile/operations.ts`, con seis pruebas. La pantalla de ajustes y la deriva son de T3-A5. «Pedir más a las fuentes» espera a M4-R9 y a un acuerdo de contrato |
-| Estética de la app | Hecho: D120, piel «Micelio» de la app: placa de circuito atravesada por micelio (`src/world/skin.ts`, `src/app/app.css`, `src/app/skin.css`, tipografías empaquetadas, modo sobrio). La página publicada no cambia. Propuesto: D121, piel modulable con panel «Piel» (estilo Soplado, Bordado o Facetado; transparencia; textura; organización). |
+| Estética de la app | Hecho: D120, piel «Micelio» de la app: placa de circuito atravesada por micelio (`src/world/skin.ts`, `src/app/app.css`, `src/app/skin.css`, tipografías empaquetadas, modo sobrio). La página publicada no cambia. Hecho: D121, piel modulable con panel «Piel» (estilo Soplado por defecto, Bordado o Facetado; transparencia; textura; organización). |
 | `../README.md`, `../mapa-del-proceso.md`, `00-indice.md`, `../aprendizaje/pendientes.md` | Actualizados |
 
 ### Lo que queda abierto
