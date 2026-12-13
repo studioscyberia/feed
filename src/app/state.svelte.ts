@@ -8,6 +8,7 @@ import { TauriTransport } from '../collector/tauri-transport';
 import { openFeedProfile, type ProfileSession } from '../profile/session';
 import { deriveTokens, DEFAULT_COLOR } from '../world/tokens';
 import { ProfileBlockedError, errorDetail, openAutosavedFeed, type AutosaveNotice } from './autosave';
+import { holdProfileLock, keepStorage, opfsAvailable, opfsProfileFiles, saveOnPageHide } from './opfs-autosave';
 import { t } from './i18n';
 
 export type View = 'feed' | 'territory' | 'publish';
@@ -72,17 +73,35 @@ class AppState {
         this.session = autosave.session;
         return;
       } catch (error) {
-        if (error instanceof ProfileBlockedError) {
-          this.blocked = t(`app.autosave.blocked.${error.reason}`, { detail: error.detail });
-          return;
-        }
-        this.startupError = t('app.autosave.unavailable', { detail: errorDetail(error) });
+        if (this.failStart(error)) return;
+      }
+    } else if (opfsAvailable()) {
+      try {
+        if (!(await holdProfileLock())) throw new Error(t('app.autosave.other-tab'));
+        const autosave = await openAutosavedFeed(opfsProfileFiles, (notice) => this.reportAutosave(notice), nowIso);
+        saveOnPageHide(autosave.flush);
+        void keepStorage();
+        this.persistent = true;
+        this.session = autosave.session;
+        return;
+      } catch (error) {
+        if (this.failStart(error)) return;
       }
     }
     const session = await openFeedProfile(nowIso);
     // La receta de fábrica no cuenta como un cambio de la persona.
     session.markSaved();
     this.session = session;
+  }
+
+  /** Un perfil que no se puede abrir bloquea la app; cualquier otro fallo la deja abrir sin guardado. */
+  private failStart(error: unknown): boolean {
+    if (error instanceof ProfileBlockedError) {
+      this.blocked = t(`app.autosave.blocked.${error.reason}`, { detail: error.detail });
+      return true;
+    }
+    this.startupError = t('app.autosave.unavailable', { detail: errorDetail(error) });
+    return false;
   }
 
   private reportAutosave(notice: AutosaveNotice): void {
