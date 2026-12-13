@@ -38,6 +38,7 @@ Durante la construcción aparecerán además `aprendizaje/` (una nota por cada p
 | Tomar una tarea | `plan/00-indice.md`, tu ficha, `plan/09-consolidacion.md` (por si la cambia), lo que la ficha cita, e `ingenieria.md` |
 | Cambiar un contrato o una dependencia | El ADR correspondiente y el protocolo de acuerdos de `plan/00-indice.md` |
 | Decidir algo | `principios.md` (las cuatro pruebas) y `decisiones.md` |
+| Pensar la app del teléfono (extensiones, navegador propio, tiendas) | `movil.md` |
 | Saber por qué algo es como es | `evaluacion.md` y el ADR correspondiente |
 
 ## Estados de una decisión

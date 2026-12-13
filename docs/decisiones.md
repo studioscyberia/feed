@@ -225,6 +225,7 @@ Decisiones del usuario tomadas mientras se construye, fuera de las rondas de dis
 | A10 | Red para el código de un mundo publicado (D105) | El usuario señaló que un mundo alojado en un servidor podría aprovechar la red. Falta decidir entre «sin red siempre» y «conexiones declaradas»: el mundo dice a qué servidores se conecta, la cáscara solo permite esos y quien visita lo ve. Antes hace falta el recorrido de privacidad (M2-SG3). Opciones en `territorio.md`, sección 6. |
 | A11 | Qué se comparte, medios y comercio | Resuelto por D106, D107 y D108 (2026-11-16). |
 | A12 | Que el flujo siga alimentándose de una red social cerrada (D111) | Resuelto por aclaración del usuario (2026-11-16): no pedía que algo recorra la red por su cuenta. Pedía que el lugar donde se arma el feed pueda recibir lo que capture un plugin o una extensión, de redes sociales o de otras páginas. Eso ya es el diseño: todo capturador entrega al sedimento como conector, importador o transporte (D49, D58, D66; `PluginExports` en `plugins.ts`). D50 y D66 quedan como están: la captura de plataformas cerradas es un plugin aparte y pasivo, y el agente activo sigue para una fase posterior. La deriva de D111 usa lo ya capturado. |
+| A13 | App móvil (D13, D90, X18) | Qué camino sigue: tres piezas nativas dentro de Tauri (compartir, lector sin pantalla, ventana de acceso), un navegador propio completo, solo compartir, o la web con extensiones. Por qué plataforma empezar. Análisis, riesgos y prototipos X18a a X18e en `movil.md`. Nada depende de ello todavía. |
 
 ## Registro de cambios
 
