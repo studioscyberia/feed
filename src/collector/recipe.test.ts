@@ -222,6 +222,19 @@ describe('receta con tiempo límite', () => {
     expect(await readSediment(store)).toEqual([]);
   });
 
+  // El plazo agotado, «sin entradas» y el fallo del hilo son tres cosas distintas: cada una guarda su código (D113).
+  it.each([
+    ['el plazo agotado', () => Promise.reject(new RecipeTimeoutError(5000)), 'timeout'],
+    ['el fallo del hilo', () => Promise.reject(new Error('se rompió')), 'unavailable'],
+    ['una página sin entradas', () => Promise.resolve({ ok: false as const, error: 'no-entries' as const }), 'parse'],
+  ])('%s se guarda con el código «%s»', async (_name, run, code) => {
+    const { store, source } = await setup();
+    const transport = new FakeTransport({ [robots]: { body: '' }, [page]: { body: html } });
+    const report = await makeCollector({ transport, connectors: [makePageRecipe(run)] }).run(store, opts);
+    expect(report.sources[0]?.error?.code).toBe(code);
+    expect((await readState(store, source.id)).lastError?.code).toBe(code);
+  });
+
   it('el conector le pasa al hilo aparte el HTML, la receta y la dirección final', async () => {
     const { store, source } = await setup();
     const transport = new FakeTransport({ [robots]: { body: '' }, [page]: { body: html, finalUrl: 'https://ejemplo.test/archivo/' } });

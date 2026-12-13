@@ -211,6 +211,8 @@
     try {
       const report = await refresh(s.store, transport, nowIso());
       message = t('feed.refresh.done', { count: report.sources.reduce((n, x) => n + x.newItems, 0) });
+      const cut = report.sources.filter((x) => x.skipped === 'budget').length;
+      if (cut) message += ` ${t('feed.refresh.cut', { count: cut })}`;
       app.bump();
       const sources = await load(s.store);
       const duplicates = report.sources.filter((r) => r.duplicateOf);

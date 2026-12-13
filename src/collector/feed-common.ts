@@ -5,7 +5,16 @@ import type { FetchRequest, SedimentItem, SourceState } from '../contracts';
 import { decodeEntities } from './text';
 import { allowFeedUrl } from './url-policy';
 
-export class FeedParseError extends Error {}
+/**
+ * La fuente respondió, pero no se pudo leer. `code` es el que se guarda en `lastError`: `parse` por
+ * defecto; las recetas usan `timeout` (se agotó el plazo de la extracción) y `unavailable` (el hilo
+ * de la extracción no pudo hacer su trabajo), que no son culpa de la página (D113).
+ */
+export class FeedParseError extends Error {
+  constructor(message: string, readonly code: 'parse' | 'timeout' | 'unavailable' = 'parse') {
+    super(message);
+  }
+}
 
 export function feedRequest(url: string, state?: SourceState): FetchRequest {
   const { etag, lastModified } = state ?? {};

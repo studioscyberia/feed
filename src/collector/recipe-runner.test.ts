@@ -5,17 +5,19 @@ import type { ExtractInput, ExtractOutput } from './recipe-extract';
 const input = { html: '<p>x</p>' } as unknown as ExtractInput;
 
 /** Un worker falso: responde, falla o se queda callado, y registra si lo mataron y cuántas veces. */
-function fakeWorker(behaviour: 'answer' | 'silent' | 'crash', answer: ExtractOutput = { ok: true, items: [] }) {
+function fakeWorker(behaviour: 'answer' | 'silent' | 'crash' | 'unreadable', answer: ExtractOutput = { ok: true, items: [] }) {
   const worker: WorkerLike & { terminated: boolean; terminations: number; received: unknown[] } = {
     terminated: false,
     terminations: 0,
     received: [],
     onmessage: null,
     onerror: null,
+    onmessageerror: null,
     postMessage(message: unknown) {
       this.received.push(message);
       if (behaviour === 'answer') queueMicrotask(() => this.onmessage?.({ data: answer }));
       if (behaviour === 'crash') queueMicrotask(() => this.onerror?.({ message: 'se rompió' }));
+      if (behaviour === 'unreadable') queueMicrotask(() => this.onmessageerror?.({}));
     },
     terminate() {
       this.terminated = true;
@@ -55,6 +57,17 @@ describe('receta en un hilo aparte', () => {
     expect(worker.terminated).toBe(true);
   });
 
+  it('si la respuesta del worker no se puede leer, rechaza al instante y no lo cuenta como tiempo agotado', async () => {
+    vi.useFakeTimers();
+    const worker = fakeWorker('unreadable');
+    const error = await runInWorker(() => worker, input, 5000).catch((e: unknown) => e);
+    expect(error).not.toBeInstanceOf(RecipeTimeoutError);
+    expect((error as Error).message).toMatch(/no se pudo leer/);
+    expect(worker.terminated).toBe(true);
+    // Rechazó sin avanzar el reloj: no esperó al plazo y no dejó el temporizador vivo.
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('una respuesta que llega después del tiempo límite se ignora', async () => {
     vi.useFakeTimers();
     const worker = fakeWorker('silent');
@@ -73,7 +86,7 @@ describe('receta en un hilo aparte', () => {
     expect(worker.terminations).toBe(1);
   });
 
-  it.each(['answer', 'crash'] as const)('si el worker acaba antes del plazo (%s), cancela el reloj y no deja temporizadores vivos', async (behaviour) => {
+  it.each(['answer', 'crash', 'unreadable'] as const)('si el worker acaba antes del plazo (%s), cancela el reloj y no deja temporizadores vivos', async (behaviour) => {
     vi.useFakeTimers();
     await runInWorker(() => fakeWorker(behaviour), input, 5000).catch(() => undefined);
     // Sin clearTimeout, el reloj de 5 s seguiría pendiente después de terminar.
