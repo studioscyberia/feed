@@ -1,8 +1,8 @@
 # La app móvil del Feed
 
-Estado: **Propuesto**. Es un plan, no una construcción: ninguna decisión se toma aquí, y nada de esto depende de que el usuario haya confirmado algo. Escrito el 13 de diciembre de 2026 sobre `main` (677be85), leyendo también la rama del PR #7 (las dos extensiones y la capa 6), que **todavía no está unido a `main`**. Cada ruta de código que sale de ese PR lleva la marca (PR #7).
+Estado: **Propuesto**, salvo el punto de partida: el 13 de diciembre de 2026 el usuario eligió «Android con tres piezas» y quedó registrado como **D122** (sección 13). Lo demás sigue sin decidir. Es un plan, no una construcción. Escrito el 13 de diciembre de 2026 sobre `main` (677be85), leyendo también la rama del PR #7 (las dos extensiones y la capa 6), que **todavía no está unido a `main`**. Cada ruta de código que sale de ese PR lleva la marca (PR #7).
 
-Cierra la pregunta que `consolidacion.md` dejó como **X18** («¿hace falta una app nativa, o basta la web instalada?») y que D13 y D90 prometían: web y móvil a la par. Si el usuario elige un camino, se registra como una decisión nueva que **precisa** D13, D14 y D90; no los reemplaza.
+Cierra la pregunta que `consolidacion.md` dejó como **X18** («¿hace falta una app nativa, o basta la web instalada?») y que D13 y D90 prometían: web y móvil a la par. El camino elegido es D122, que **precisa** D13, D14 y D90 sin reemplazarlos. Las fichas de los prototipos están en `plan/11-movil.md`.
 
 ## 1. La pregunta
 
@@ -224,7 +224,7 @@ Sigue el método de ADR 0026 (T = tipo de amenaza, A = atacante; numeración pro
 
 ## 12. El plan por peldaños
 
-X18 se parte en cinco prototipos con la forma de `plan/06-prototipos.md`. Ninguno bloquea un hito; cada uno responde una pregunta y se detiene si no la responde en su límite. Sus fichas completas se escribirán si el usuario elige el camino.
+X18 se parte en cinco prototipos con la forma de `plan/06-prototipos.md`. Ninguno bloquea un hito; cada uno responde una pregunta y se detiene si no la responde en su límite. Sus fichas completas, con el encargo de arranque de X18a, están en `plan/11-movil.md`.
 
 | ID | Prototipo | Pregunta | Límite | Criterio para pasar | Si pasa | Pieza tuya |
 |---|---|---|---|---|---|---|
@@ -250,17 +250,17 @@ X18 se parte en cinco prototipos con la forma de `plan/06-prototipos.md`. Ningun
 - **La app a 360 px** (D90): ya existe en `main`; X18a la pone a prueba por primera vez en un teléfono.
 - **Los contratos** (`TransportKind`): X18c puede pedir un acuerdo (`plan/00-indice.md`, protocolo de acuerdos).
 
-## 13. Lo que le toca decidir al usuario
+## 13. Lo que le tocaba decidir al usuario (y lo que sigue abierto)
 
-1. **¿Android o iPhone primero?** Recomendado: Android. Es lo único con proyecto generado, sin tarifa y con compartir sencillo. Falta saber qué teléfono usa.
-2. **¿Tres piezas (C) o un navegador completo (B)?** Recomendado: C. B solo si el uso lo pide después.
+1. ~~¿Android o iPhone primero?~~ **Decidido (D122): Android.** Falta saber qué teléfono usa; X18a lo pregunta.
+2. ~~¿Tres piezas (C) o un navegador completo (B)?~~ **Decidido (D122): tres piezas.** El navegador completo solo si el uso lo pide después.
 3. **¿Tauri o Capacitor?** Recomendado: Tauri con límite de tiempo; Capacitor es el plan B si X18b o X18c chocan.
 4. **Tiendas y puertas.** Se decide al final de X18a, con lo aprendido sobre la verificación de Android. Antes de publicar en iPhone: asesoría sobre AGPL y la revisión de la 4.2.2.
 5. **La regla 6** (la ventana de acceso no se ofrece a plataformas cerradas) y la lista de la pieza `isClosedPlatform`.
 
 ## 14. Qué no sé
 
-- **No sé qué teléfono usa el usuario**, lo que cambia el orden.
+- **No sé qué teléfono usa el usuario.** Elegido Android, X18a empieza preguntándolo; sin un Android real, la ficha propone un emulador con sus límites.
 - **No he vuelto a comprobar la madurez de Tauri móvil en diciembre de 2026.** La cita de F-38 es de noviembre y de un blog.
 - **No hay APK probado**, de modo que cualquier cifra de tamaño o arranque es una incógnita.
 - **Firefox para Android:** la fuente sobre qué extensiones admite es de agosto de 2023. Hay que releerla antes de contar con ella.

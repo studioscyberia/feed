@@ -20,6 +20,7 @@ Fuente de verdad del diseño. Sirve a la vez al usuario, a Fable (que planifica)
    - Un archivo por fase, con sus fichas de tarea.
    - `09-consolidacion.md`: las tareas añadidas y los cambios. Manda sobre los archivos de fase.
    - `10-territorio.md`: el plan del giro del territorio, con sus fichas y sus encargos de arranque. Manda sobre los archivos de fase y sobre `09-consolidacion.md`.
+   - `11-movil.md`: el plan de la app móvil (X18a a X18e), con su encargo de arranque. Ver `../movil.md`.
    - `estado.md` y `estado/`: dónde va el trabajo.
    - `acuerdos/`: cambios acordados entre tareas.
 10. `referencias/`: material de origen. Se consulta; no se obedece.
