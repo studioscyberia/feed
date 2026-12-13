@@ -12,7 +12,7 @@ El proyecto está en construcción y el trabajo avanza en varias líneas a la ve
 |---|---|
 | `main` | El diseño completo (`docs/`) y la primera app web: crear tu mundo, leer fuentes RSS y Atom, retener, guardar tu maleta `.mundo` y publicar tu página como carpeta estática. Es lo que describe el resto de este README. |
 | `proto/tauri-shell` | La app más avanzada: la lista cronológica como vista principal, miniaturas, descubrimiento de feeds, **recetas** para leer páginas sin feed (`src/collector/`) y un prototipo de **app de escritorio con Tauri 2**. Todavía no está en `main`. |
-| PR #5, #1, #2, #6 y #7 (apilados sobre esa línea) | #5 trae `main` a `proto/tauri-shell`; #1 y #2 afinan el plazo de las recetas; #6 guarda el feed solo en el navegador (OPFS); #7 lee páginas sin feed y las ofrece desde dos extensiones de navegador, con lectura con tu navegador para las páginas pintadas con JavaScript. |
+| PR #5, #1, #2, #6 y #7 (apilados sobre esa línea) | #5 trae `main` a `proto/tauri-shell`; #1 y #2 cubren con pruebas y completan el plazo de las recetas y el tope de tiempo de «Actualizar»; #6 guarda el feed solo en el navegador (OPFS); #7 lee páginas sin feed y las ofrece desde dos extensiones de navegador, con lectura con tu navegador para las páginas pintadas con JavaScript. El README de la rama de #7 (`claude/project-thread-pvbgdp`) explica cómo abrir esa línea y cargar las extensiones. |
 | PR #3 y #4 | Notas de la verificación de Tauri en Linux y comprobaciones automáticas (CI) en cada PR. Son independientes. |
 | PR #8 | La piel visual «Micelio» de la interfaz, sobre `main`. |
 
