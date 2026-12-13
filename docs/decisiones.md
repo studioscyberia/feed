@@ -1,6 +1,6 @@
 # Decisiones
 
-Única fuente del estado de cada decisión. Los estados se definen en `README.md`. Las decisiones D01–D57 salen de las sesiones de diseño del 13 de octubre al 11 de noviembre de 2026. Las decisiones D58–D83 salen de la evaluación de Fable (`evaluacion.md`, `propuestas.md`) y de las rondas de preguntas del 11 de noviembre de 2026. Las decisiones D84–D101 salen de la consolidación (`consolidacion.md`) y de las rondas del 12 de noviembre de 2026. Las decisiones D102–D111 salen del giro del territorio (`territorio.md`) y de las respuestas del usuario del 16 de noviembre de 2026.
+Única fuente del estado de cada decisión. Los estados se definen en `README.md`. Las decisiones D01–D57 salen de las sesiones de diseño del 13 de octubre al 11 de noviembre de 2026. Las decisiones D58–D83 salen de la evaluación de Fable (`evaluacion.md`, `propuestas.md`) y de las rondas de preguntas del 11 de noviembre de 2026. Las decisiones D84–D101 salen de la consolidación (`consolidacion.md`) y de las rondas del 12 de noviembre de 2026. Las decisiones D102–D111 salen del giro del territorio (`territorio.md`) y de las respuestas del usuario del 16 de noviembre de 2026. La decisión D112 sale de la construcción.
 
 Cuando una decisión posterior precisa una anterior, la anterior lo dice con "→ D__". Vale la más reciente.
 
@@ -199,6 +199,14 @@ Salen de `territorio.md` y de las respuestas del usuario del 16 de noviembre de 
 | D111 | **Qué pasa cuando se acaba lo que eligió la receta.** Lo modula la persona, en su perfil y no en la receta, con dos interruptores apagados de fábrica: **deriva**, que sigue con entradas al azar de lo que llegó y la receta no eligió, cada una con su porqué («al azar, de tal fuente»), y **pedir más**, que pide entradas más antiguas a las fuentes que lo permiten. Con los dos apagados el flujo se detiene y lo dice. El azar usa semilla, como toda lente (D69). Pedir más a una red social cerrada queda abierto (A12). Precisa D109. | Decidido |
 | D105 | **El código del mundo corre sin red, y el kit lo dice.** En la primera versión el código del mundo no hace peticiones a la red, ni dentro de la app ni publicado: todo lo que usa viaja con él. Es un límite que la persona y su IA conocen antes de construir. Queda abierto si un mundo publicado puede declarar a qué servidores se conecta (ver A10). Precisa D64. | Aceptado por ahora |
 
+## Decisiones de la construcción
+
+Decisiones del usuario tomadas mientras se construye, fuera de las rondas de diseño. Las elecciones del constructor que no son del usuario van en `decisiones-provisionales.md`.
+
+| ID | Decisión | Estado |
+|---|---|---|
+| D112 | **Plazo fijo de 5 s para extraer una receta.** La extracción de una página sin feed corre en un hilo aparte (un Web Worker) y se corta a los 5 s, sea cual sea el tamaño de la página. El reloj cuenta desde antes de que arranque el hilo. Si vence, esa fuente muestra un error y las demás siguen. Código: `src/collector/recipe-runner.ts`. | Decidido |
+
 ## Abiertos: hechos por verificar y elecciones técnicas
 
 | ID | Tema | Qué falta |
@@ -389,3 +397,9 @@ Cada decisión nueva o modificada se anota aquí, con el paso 5 del método de `
   - Peligro que vigila: Hipnosis. Es el punto del diseño que más se acerca al scroll de plataforma; lo sostienen el apagado de fábrica, el control para detener y el porqué de cada entrada.
 - Choque señalado (A12): pedir más a una red social cerrada es el «agente activo» que D50 dejó para después y que D66 puso en un plugin aparte. No se reescribió. El usuario aclaró después que no pedía eso, sino que un plugin o una extensión pueda entregar lo que captura al lugar donde se arma el feed; A12 quedó resuelto sin cambiar ninguna decisión.
 - Estado: D110 y D111, Decidido.
+
+### 2026-11-26: plazo fijo para extraer recetas (anotada el 2026-11-30)
+- Decisión (D112): la extracción de una receta corre en un hilo aparte y se corta a los 5 s, fijo. Es predecible: una fuente hostil nunca hace esperar más, y lo legítimo sobra (100 KB se extraen en unos 50 ms). La decisión constaba solo en el comentario de `src/collector/recipe-runner.ts` y en el commit `3f7484c`; aquí se registra.
+  - Líneas: 1 (se conectan páginas que no ofrecen feed) y 3 (si una fuente se cuelga, se corta y las demás siguen). Pruebas: tres cuerpos (lleno: acota el peor caso sin desmontar la extracción); dos preguntas (medido en un PC con Node, no en teléfonos: 100 KB tardan 10–26 ms y el peor caso probado, 19 000 `li` con el selector `li + li`, 1,2–1,4 s); abre o cierra (abre: sin extracción, las páginas sin feed quedarían fuera); cuatro desvíos (es una regla fija que puede bloquear una página legítima muy lenta, y por eso el fallo se muestra con su motivo en vez de tragarse). Peligro que vigila: ninguno directo.
+  - Pendiente: no hay tope global para toda la actualización (`maxMs` se pasa al recolector, pero este no lo lee), así que N recetas lentas suman hasta N × 5 s. Tampoco se ha medido en teléfonos ni en Android.
+- Estado: Decidido.

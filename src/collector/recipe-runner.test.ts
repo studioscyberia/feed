@@ -4,10 +4,11 @@ import type { ExtractInput, ExtractOutput } from './recipe-extract';
 
 const input = { html: '<p>x</p>' } as unknown as ExtractInput;
 
-/** Un worker falso: responde, falla o se queda callado, y registra si lo mataron. */
+/** Un worker falso: responde, falla o se queda callado, y registra si lo mataron y cuántas veces. */
 function fakeWorker(behaviour: 'answer' | 'silent' | 'crash', answer: ExtractOutput = { ok: true, items: [] }) {
-  const worker: WorkerLike & { terminated: boolean; received: unknown[] } = {
+  const worker: WorkerLike & { terminated: boolean; terminations: number; received: unknown[] } = {
     terminated: false,
+    terminations: 0,
     received: [],
     onmessage: null,
     onerror: null,
@@ -18,6 +19,7 @@ function fakeWorker(behaviour: 'answer' | 'silent' | 'crash', answer: ExtractOut
     },
     terminate() {
       this.terminated = true;
+      this.terminations += 1;
     },
   };
   return worker;
@@ -60,5 +62,25 @@ describe('receta en un hilo aparte', () => {
     await vi.advanceTimersByTimeAsync(100);
     worker.onmessage?.({ data: { ok: true, items: [] } });
     expect(await caught).toBeInstanceOf(RecipeTimeoutError);
+    // La guardia `settled` evita cerrar dos veces: sin ella, la respuesta tardía volvería a llamar a terminate().
+    expect(worker.terminations).toBe(1);
   });
+
+  it('si llegan dos avisos seguidos (respuesta y luego fallo), solo el primero cuenta y el worker se cierra una vez', async () => {
+    const worker = fakeWorker('answer');
+    await expect(runInWorker(() => worker, input, 5000)).resolves.toEqual({ ok: true, items: [] });
+    worker.onerror?.({ message: 'aviso tardío' });
+    expect(worker.terminations).toBe(1);
+  });
+
+  it.each(['answer', 'crash'] as const)('si el worker acaba antes del plazo (%s), cancela el reloj y no deja temporizadores vivos', async (behaviour) => {
+    vi.useFakeTimers();
+    await runInWorker(() => fakeWorker(behaviour), input, 5000).catch(() => undefined);
+    // Sin clearTimeout, el reloj de 5 s seguiría pendiente después de terminar.
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  // TODO(human): que el plazo por defecto sea de verdad 5 s, sin importar el tamaño de la página.
+  // Pista: importa `recipeTimeoutMs` de './recipe-runner' y comprueba su resultado con dos tamaños distintos.
+  it.todo('el plazo por defecto es de 5000 ms, con una página pequeña y con una enorme');
 });
