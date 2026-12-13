@@ -78,10 +78,13 @@ export const deriveSkin = (mark: Mark): Skin => {
   const surf = hex(h, k * 0.62, 0.09);
   const grounds = [ground, surf];
   const accent = fit(h, Math.max(s, 0.85), 0.68, grounds, 4.5, 1);
-  // El cristal de las tarjetas deja ver, muy borrosos, los resplandores de color que hay detrás:
-  // el texto atenuado y la luz se miden también contra ese fondo tintado.
+  // El vidrio de las tarjetas deja ver, muy borrosos, los resplandores de color que hay detrás, y encima lleva tintes y
+  // brillos (D121). El texto atenuado y la luz se miden también contra el peor fondo posible: el resplandor más fuerte
+  // (el acento al 40 % sobre el fondo) bajo el vidrio más claro (56 % de superficie), con el tinte del color
+  // (18 % de acento) o con el brillo de gota blanco (15 %) encima.
   const cristal = mix(accent, 0.12, surf);
-  const leibles = [ground, surf, cristal];
+  const peor = mix(surf, 0.56, mix(accent, 0.4, ground));
+  const leibles = [ground, surf, cristal, mix(accent, 0.18, peor), mix('#ffffff', 0.15, peor)];
   return {
     ground,
     surf,

@@ -37,6 +37,16 @@ function checkReadable(c: string, skin: Skin) {
   for (const [name, color] of [['atenuado', muted], ['luz', light]] as const) {
     expect(contrast(color, mix(accent, 0.12, surf)), `${name} sobre el cristal con ${c}`).toBeGreaterThanOrEqual(4.5);
   }
+  // El peor fondo posible (D121): el resplandor más fuerte de la página (el acento al 40 % sobre el fondo) bajo el vidrio
+  // más claro (56 % de superficie), con encima el tinte de color (18 %) o el brillo de gota blanco (15 %). Es el caso límite:
+  // ahí la tinta baja del 7 a 1 de los demás fondos al 4,5 a 1 (WCAG 1.4.3), y el texto atenuado y la luz mantienen el 4,5 a 1.
+  const peor = mix(surf, 0.56, mix(accent, 0.4, ground));
+  for (const [fondo, bg] of [['el tinte', mix(accent, 0.18, peor)], ['el brillo', mix('#ffffff', 0.15, peor)]] as const) {
+    expect(contrast(ink, bg), `tinta sobre ${fondo} del vidrio claro con ${c}`).toBeGreaterThanOrEqual(4.5);
+    for (const [name, color] of [['atenuado', muted], ['luz', light]] as const) {
+      expect(contrast(color, bg), `${name} sobre ${fondo} del vidrio claro con ${c}`).toBeGreaterThanOrEqual(4.5);
+    }
+  }
 }
 
 describe('la piel Micelio', () => {
@@ -102,5 +112,20 @@ describe('la hoja de estilos', () => {
     expect(skinCss).toMatch(/data-skin='sober'\] body::before/);
     expect(skinCss).toMatch(/data-skin='sober'\] \.rz-board::after/);
     for (const rule of skinCss.match(/opacity:[^;]+;/g) ?? []) expect(rule, rule).toContain('--orn');
+  });
+
+  it('cada opción del panel «Piel» tiene su regla de CSS (D121)', () => {
+    for (const estilo of ['soplado', 'bordado', 'facetado']) expect(skinCss, estilo).toContain(`:root[data-estilo='${estilo}']`);
+    for (const vidrio of ['solido', 'claro']) expect(skinCss, vidrio).toContain(`:root[data-vidrio='${vidrio}']`);
+    expect(skinCss).toContain(`:root[data-vista='carril']`);
+    expect(css).toContain(`:root[data-textura='tenue']`);
+    // El modo sobrio pone data-estilo='sobrio', que no coincide con ninguna regla de estilo: no se pinta ninguno.
+    expect(skinCss).not.toContain(`data-estilo='sobrio'`);
+    expect(skinCss).toMatch(/:root\[data-skin='sober'\]\s*\{\s*--r:/);
+  });
+
+  it('el vidrio vuelve a casi opaco sin desenfoque o con menos transparencia pedida', () => {
+    expect(skinCss).toMatch(/@supports not \(\(backdrop-filter: blur\(1px\)\)[^{]*\{\s*:root, :root\[data-vidrio\] \{ --vidrio-a: 94%/);
+    expect(skinCss).toMatch(/prefers-reduced-transparency: reduce\) \{\s*:root, :root\[data-vidrio\] \{ --vidrio-a: 100%/);
   });
 });

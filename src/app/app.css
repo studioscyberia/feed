@@ -44,7 +44,7 @@
   --line: #2e2046;
   --edge: #7454ab;
   --ink: #eeebf4;
-  --muted: #a395bb;
+  --muted: #b6abc9;
   --accent: #9a68f3;
   --light: #5fbcf2;
   --cell: #e81733;
@@ -57,6 +57,7 @@
   --orn: 1;
   color-scheme: dark;
 }
+:root[data-textura='tenue'] { --orn: 0.5; }
 :root[data-skin='sober'] { --orn: 0; }
 
 *, *::before, *::after { box-sizing: border-box; }

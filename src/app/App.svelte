@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { app, inTauri } from './state.svelte';
+  import { app, inTauri, type Estilo, type Textura, type Vidrio, type Vista } from './state.svelte';
   import Feed from './Feed.svelte';
   import { t } from './i18n';
 
@@ -27,14 +27,65 @@
     const root = document.documentElement;
     for (const [key, name] of Object.entries(cssVars)) root.style.setProperty(name, app.skin[key as keyof typeof cssVars]);
     root.dataset.skin = app.sober ? 'sober' : 'micelio';
-    // La disposición de la pantalla: «consola» (carril lateral en pantallas anchas) o «cristal» (una columna).
-    root.dataset.vista ??= 'consola';
+    // Los mandos de la piel (D121): cada uno es un atributo de <html> y el CSS decide qué hace con él.
+    // En modo sobrio ningún estilo se pinta: el valor «sobrio» no coincide con ninguna regla de estilo.
+    root.dataset.estilo = app.sober ? 'sobrio' : app.estilo;
+    root.dataset.vidrio = app.vidrio;
+    root.dataset.textura = app.textura;
+    root.dataset.vista = app.vista;
   });
+
+  // Los mandos del panel «Piel»: cada grupo es un mando con sus opciones. Las claves van escritas a mano para que
+  // la prueba de textos compruebe que existen todas.
+  const mandos = $derived([
+    {
+      name: t('skin.estilo'),
+      options: [
+        { id: 'soplado', label: t('skin.estilo.soplado'), hint: t('skin.estilo.soplado.hint') },
+        { id: 'bordado', label: t('skin.estilo.bordado'), hint: t('skin.estilo.bordado.hint') },
+        { id: 'facetado', label: t('skin.estilo.facetado'), hint: t('skin.estilo.facetado.hint') },
+      ],
+      current: app.estilo as string,
+      set: (id: string) => (app.estilo = id as Estilo),
+    },
+    {
+      name: t('skin.vidrio'),
+      options: [
+        { id: 'solido', label: t('skin.vidrio.solido'), hint: '' },
+        { id: 'medio', label: t('skin.vidrio.medio'), hint: '' },
+        { id: 'claro', label: t('skin.vidrio.claro'), hint: '' },
+      ],
+      current: app.vidrio as string,
+      set: (id: string) => (app.vidrio = id as Vidrio),
+    },
+    {
+      name: t('skin.textura'),
+      options: [
+        { id: 'viva', label: t('skin.textura.viva'), hint: '' },
+        { id: 'tenue', label: t('skin.textura.tenue'), hint: '' },
+      ],
+      current: app.textura as string,
+      set: (id: string) => (app.textura = id as Textura),
+    },
+    {
+      name: t('skin.vista'),
+      options: [
+        { id: 'carril', label: t('skin.vista.carril'), hint: '' },
+        { id: 'columna', label: t('skin.vista.columna'), hint: '' },
+      ],
+      current: app.vista as string,
+      set: (id: string) => (app.vista = id as Vista),
+    },
+  ]);
+
+  let panelOpen = $state(false);
 </script>
 
 <svelte:head>
   <title>{t('app.name')}</title>
 </svelte:head>
+
+<svelte:window onkeydown={(event) => { if (event.key === 'Escape') panelOpen = false; }} />
 
 <div class="shell">
   {#if app.blocked}
@@ -61,9 +112,32 @@
           {app.persistent ? t(inTauri ? 'app.autosave.local' : 'app.autosave.browser') : t('app.autosave.volatile')}
         </p>
       {/if}
-      <button type="button" class="calm" aria-pressed={app.sober} title={t('skin.sober.hint')} onclick={() => (app.sober = !app.sober)}>
-        {t('skin.sober')}
-      </button>
+      <div class="tools">
+        <details class="piel" bind:open={panelOpen}>
+          <summary>{t('skin.panel')}</summary>
+          <div class="piel-panel rz-pane">
+            <p class="hint">{t('skin.panel.hint')}</p>
+            {#each mandos as mando (mando.name)}
+              <fieldset class="mando">
+                <legend>{mando.name}</legend>
+                <div class="row rz-mode" role="group" aria-label={mando.name}>
+                  {#each mando.options as option (option.id)}
+                    <button type="button" aria-pressed={mando.current === option.id} onclick={() => mando.set(option.id)}>
+                      {option.label}
+                    </button>
+                  {/each}
+                </div>
+                {#each mando.options as option (option.id)}
+                  {#if option.hint && mando.current === option.id}<p class="hint">{option.hint}</p>{/if}
+                {/each}
+              </fieldset>
+            {/each}
+          </div>
+        </details>
+        <button type="button" class="calm" aria-pressed={app.sober} title={t('skin.sober.hint')} onclick={() => (app.sober = !app.sober)}>
+          {t('skin.sober')}
+        </button>
+      </div>
     </header>
 
     <main id="main" tabindex="-1">
@@ -99,12 +173,28 @@
   .logo circle { fill: var(--ground); }
   .logo .cell { fill: var(--cell); stroke: var(--cell); }
   .top .hint { flex: 1 1 14rem; margin: 0; }
-  .calm { min-height: 2.5rem; padding: 0.3rem 0.9rem; font-size: 0.85rem; }
+  .tools { display: flex; gap: 0.5rem; align-items: center; }
+  .calm, .piel > summary { min-height: 2.5rem; padding: 0.3rem 0.9rem; font-size: 0.85rem; }
+  .piel { position: relative; }
+  .piel > summary {
+    display: inline-flex; align-items: center; cursor: pointer; list-style: none;
+    font: 600 0.85rem var(--display); color: var(--ink);
+    border: 1px solid var(--edge); border-radius: 0.25rem 0.9rem; background: color-mix(in srgb, var(--ground) 45%, var(--surf));
+  }
+  .piel > summary::-webkit-details-marker { display: none; }
+  .piel[open] > summary, .piel > summary:hover { border-color: var(--accent); }
+  .piel-panel { position: absolute; right: 0; top: calc(100% + 0.6rem); z-index: 20; width: min(23rem, calc(100vw - 1.5rem)); display: grid; gap: 0.7rem; }
+  .piel-panel .hint { margin: 0; }
+  .mando { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 0.35rem; }
+  .mando legend { padding: 0; font: 600 0.8rem var(--mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
   .calm[aria-pressed='true'] { background: var(--ink); color: var(--ground); border-color: var(--ink); }
   main { max-width: 46rem; margin: 0 auto; padding: 1.6rem 1rem 4rem; }
   @media (max-width: 520px) {
     .top { display: grid; grid-template-columns: 1fr auto; gap: 0.4rem 0.75rem; padding: 0.6rem 0.75rem; }
     .top .hint { grid-column: 1 / -1; order: 3; font-size: 0.75rem; }
+    /* El panel de la piel se ancla a la cabecera entera y ocupa el ancho de la pantalla. */
+    .piel { position: static; }
+    .piel-panel { left: 0.75rem; right: 0.75rem; width: auto; top: calc(100% + 0.5rem); }
     main { padding: 1.2rem 0.75rem 3rem; }
   }
 </style>

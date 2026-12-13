@@ -14,6 +14,16 @@ import { t } from './i18n';
 export type View = 'feed' | 'territory' | 'publish';
 export type FeedMode = 'list' | 'edition';
 
+/**
+ * La piel se puede modular (D121): cuatro mandos independientes que no tocan datos, solo cómo se ve la app.
+ * El estilo es la forma y el material de las tarjetas; el vidrio, cuánto dejan ver del fondo; la textura, cuántos
+ * adornos de placa y micelio hay; la vista, cómo se reparte la pantalla.
+ */
+export type Estilo = 'soplado' | 'bordado' | 'facetado';
+export type Vidrio = 'solido' | 'medio' | 'claro';
+export type Textura = 'viva' | 'tenue';
+export type Vista = 'carril' | 'columna';
+
 /** ¿El sistema pide menos movimiento o más contraste? Entonces la app arranca en modo sobrio. */
 const prefersCalm = (): boolean =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce), (prefers-contrast: more)').matches;
@@ -35,6 +45,11 @@ class AppState {
   skin = $state<Skin>(DEFAULT_SKIN);
   /** Modo sobrio: sin brillos, hilos ni placas. Solo vale mientras la pestaña está abierta (D63). */
   sober = $state(prefersCalm());
+  /** Los mandos de la piel. Como el modo sobrio, solo valen mientras la pestaña está abierta (D63). */
+  estilo = $state<Estilo>('soplado');
+  vidrio = $state<Vidrio>('medio');
+  textura = $state<Textura>('viva');
+  vista = $state<Vista>('carril');
   title = $state('');
   persistent = $state(false);
   profileNotice = $state<string | null>(null);
