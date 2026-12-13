@@ -32,3 +32,4 @@ Un ADR no se edita cuando la decisión cambia: se escribe uno nuevo que lo reemp
 | 0024 | Cifrado con age y maleta en dos (revisa 0005 y 0006) | D95, D97, D98 |
 | 0025 | Superficies e intenciones | D90 |
 | 0026 | Seguridad como método | D94, D96 |
+| 0027 | El territorio se trae hecho (extiende 0011 y 0022) | D102, D103, D104, D105 |

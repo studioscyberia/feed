@@ -130,7 +130,26 @@ export interface ProfileManifest {
   writtenBy: { app: string; version: string };
   mirrors: MirrorConfig[];
   /** Días por defecto antes de que el sedimento y lo no tocado caduquen (D60, D74). */
-  decay: { sedimentDays: number; territoryDays: number | null };
+  /**
+   * Los plazos los modula la persona (D110). `null`: no caduca. Un perfil nace con 30 días para
+   * el sedimento y sin plazo para el territorio.
+   */
+  decay: { sedimentDays: number | null; territoryDays: number | null };
+  /**
+   * Cómo avanza el flujo de inicio (D109, D111). Vive aquí y no en la receta para que una receta
+   * tomada de otra persona no pueda cambiarlo. Todo lo ausente cuenta como apagado.
+   */
+  flow?: {
+    /** `true` es el modo sin fin: el tramo siguiente carga solo. `false`: por tramos, con un gesto (D38). */
+    autoLoad: boolean;
+    /** Qué pasa cuando se acaba lo que eligió la receta. Con los dos apagados, el flujo se detiene y lo dice. */
+    whenDone?: {
+      /** Sigue con entradas al azar de lo que llegó y la receta no eligió, cada una con su porqué. */
+      drift?: boolean;
+      /** Pide entradas más antiguas a las fuentes que lo permiten. */
+      fetchMore?: boolean;
+    };
+  };
 }
 
 // ───────────────────────── Espejos y sincronización ─────────────────────────
@@ -345,7 +364,20 @@ export type EntryFindingCode =
   | 'has-grants'
   | 'has-mirrors'
   /** El mundo trae código: correrá solo en la caja aislada. Se informa, no se bloquea. */
-  | 'world-has-script';
+  | 'world-has-script'
+  /**
+   * El código pide algo a otro servidor (un script, un estilo, una tipografía, un marco). No se
+   * cargará: el mundo corre sin red (D105). Se informa con el servidor en `detail`, para que la
+   * persona se lo pida a su IA. Se detecta leyendo el código, sin ejecutarlo (ADR 0027).
+   */
+  | 'external-reference'
+  /**
+   * El mundo nombra un medio que no vino con él: lo normal cuando una IA escribe la página y las
+   * fotos las tiene la persona. La app las pide; no bloquea (D107).
+   */
+  | 'missing-media'
+  /** Un video o un audio supera el tamaño que cabe en un hosting gratuito (D107). Se informa. */
+  | 'media-too-large';
 
 export interface EntryFinding {
   level: 'block' | 'strip' | 'info';

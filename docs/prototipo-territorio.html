@@ -1,0 +1,778 @@
+<title>Prototipo de Territorio</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Unbounded:wght@500;700&display=swap">
+<style>
+/* Concepto: una consola bioluminiscente. A la izquierda el guion (qué ves, qué haces, qué pasa por dentro); a la derecha la app real, jugable. */
+:root{
+  --bg:#060c0b; --bg2:#0a1411; --surf:#0f1d19; --surf2:#152823; --line:#274840; --edge:#4f8272;
+  --fg:#e2f6ec; --mut:#93b8a8; --acc:#5cf2b0; --acc-ink:#03140d; --vio:#b79bff; --cy:#4fdcff;
+  --bad:#ff93a0; --warn:#ffd36b; --ok:#5cf2b0;
+  --fd:'Unbounded','Trebuchet MS',system-ui,sans-serif;
+  --fb:'IBM Plex Sans',system-ui,'Segoe UI',sans-serif;
+  --fm:'IBM Plex Mono',ui-monospace,Consolas,monospace;
+  --ra:6px; --rb:24px; --glow:1;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme:light){
+  :root:not([data-theme="dark"]){
+    --bg:#edf4f0; --bg2:#e1ece6; --surf:#ffffff; --surf2:#f3f9f6; --line:#c3d7ce; --edge:#5f857a;
+    --fg:#0a1f18; --mut:#44655a; --acc:#08744f; --acc-ink:#ffffff; --vio:#5b3fc4; --cy:#006a8a;
+    --bad:#b3203a; --warn:#7a5000; --ok:#08744f; color-scheme:light;
+  }
+}
+:root[data-theme="light"]{
+  --bg:#edf4f0; --bg2:#e1ece6; --surf:#ffffff; --surf2:#f3f9f6; --line:#c3d7ce; --edge:#5f857a;
+  --fg:#0a1f18; --mut:#44655a; --acc:#08744f; --acc-ink:#ffffff; --vio:#5b3fc4; --cy:#006a8a;
+  --bad:#b3203a; --warn:#7a5000; --ok:#08744f; color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --bg:#060c0b; --bg2:#0a1411; --surf:#0f1d19; --surf2:#152823; --line:#274840; --edge:#4f8272;
+  --fg:#e2f6ec; --mut:#93b8a8; --acc:#5cf2b0; --acc-ink:#03140d; --vio:#b79bff; --cy:#4fdcff;
+  --bad:#ff93a0; --warn:#ffd36b; --ok:#5cf2b0; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:400 16px/1.55 var(--fb);padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px));padding-block:20px 60px}
+h1,h2,h3{font-family:var(--fd);font-weight:500;line-height:1.2;text-wrap:balance;margin:0}
+p{margin:0}
+a{color:var(--acc)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1320px;margin-inline:auto}
+.mono{font-family:var(--fm)}
+.lbl{font:500 .75rem/1.3 var(--fm);letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
+
+/* ───── Cabecera de la página ───── */
+.top{display:grid;gap:14px;padding-bottom:22px;border-bottom:1px solid var(--line);margin-bottom:22px}
+.top h1{font-size:clamp(1.7rem,5vw,2.8rem);color:var(--acc)}
+.top .lead{max-width:62ch;color:var(--fg)}
+.top .lead b{font-weight:600}
+.tools{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--edge);border-radius:var(--ra) var(--rb) var(--ra) var(--rb);overflow:hidden}
+.seg button{min-height:40px;padding:0 14px;background:transparent;border:0;cursor:pointer;color:var(--fg)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--acc);color:var(--acc-ink);font-weight:600}
+.tool{display:grid;gap:4px}
+
+/* ───── Laboratorio: guion + escenario ───── */
+.scenes{display:flex;gap:8px;overflow-x:auto;padding-bottom:10px;margin-bottom:16px;scrollbar-width:thin}
+.scenes button{flex:0 0 auto;min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--surf);border-radius:var(--ra) 16px var(--ra) 16px;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:8px}
+.scenes button b{font:500 .8rem var(--fm);color:var(--mut)}
+.scenes button[aria-current="step"]{border-color:var(--acc);background:var(--surf2)}
+.scenes button[aria-current="step"] b{color:var(--acc)}
+.lab{display:grid;gap:24px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:1020px){.lab{grid-template-columns:minmax(300px,390px) minmax(0,1fr);align-items:start}.guide{position:sticky;top:16px}}
+.guide{display:grid;gap:14px;min-width:0}
+.guide h2{font-size:1.35rem;color:var(--acc)}
+.guide .blk{border-left:2px solid var(--line);padding-left:14px;display:grid;gap:4px}
+.guide .blk.see{border-color:var(--cy)}
+.guide .blk.do{border-color:var(--acc)}
+.guide .blk.in{border-color:var(--vio)}
+.guide .blk .lbl{color:var(--fg)}
+.guide .blk.see .lbl{color:var(--cy)}.guide .blk.do .lbl{color:var(--acc)}.guide .blk.in .lbl{color:var(--vio)}
+.guide .blk p{color:var(--fg)}
+.guide code{font:500 .85em var(--fm);background:var(--surf2);padding:1px 5px;border-radius:4px}
+.nav2{display:flex;gap:10px;flex-wrap:wrap}
+.stage{min-width:0;display:grid;gap:10px}
+.fwrap{display:flex;justify-content:center}
+.frame-holder{width:100%;max-width:880px;transition:max-width .25s}
+[data-device="phone"] .frame-holder{max-width:360px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+.skinpanel{border:1px solid var(--line);border-radius:var(--ra) var(--rb) var(--ra) var(--rb);background:var(--surf);padding:14px;display:grid;gap:10px}
+.swatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.sw{border:1px solid var(--edge);border-radius:8px;padding:8px;display:grid;gap:2px;font-size:.85rem}
+.sw i{display:block;height:26px;border-radius:5px;border:1px solid var(--edge)}
+.sw .r{font:500 .8rem var(--fm)}
+.okc{color:var(--ok)}
+
+/* ───── La app (marco) ───── */
+#app{position:relative;container-type:inline-size;container-name:frame;border:1px solid var(--edge);border-radius:var(--ra) 30px var(--ra) 30px;overflow:hidden;min-height:640px;
+  background:radial-gradient(900px 340px at 8% -8%,color-mix(in srgb,var(--acc) calc(11% * var(--glow)),transparent),transparent),
+  repeating-linear-gradient(0deg,color-mix(in srgb,var(--acc) calc(5% * var(--glow)),transparent) 0 1px,transparent 1px 30px),
+  var(--bg)}
+#app[data-skin="sober"]{--ra:8px;--rb:8px;--glow:0;border-radius:10px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--surf) 88%,transparent)}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand svg{flex:0 0 28px}
+.brand strong{font:500 1rem var(--fd);color:var(--acc);overflow-wrap:anywhere}
+.bk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.85rem;color:var(--mut)}
+.bk b{color:var(--fg);font-weight:500}
+.tabs{display:flex;gap:6px;padding:10px 16px 0;border-bottom:1px solid var(--line)}
+.tabs button{min-height:44px;padding:0 16px;background:transparent;border:0;border-bottom:3px solid transparent;cursor:pointer;color:var(--mut);font-weight:500}
+.tabs button[aria-current="page"]{color:var(--fg);border-bottom-color:var(--acc)}
+.body{padding:18px 16px 36px;display:grid;gap:16px}
+.btn{min-height:40px;padding:0 14px;border:1px solid var(--edge);background:var(--surf2);color:var(--fg);border-radius:var(--ra) calc(var(--rb)/2) var(--ra) calc(var(--rb)/2);cursor:pointer;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-align:center}
+.btn:hover{border-color:var(--acc)}
+.btn.pri{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-weight:600}
+.btn.sm{min-height:36px;padding:0 10px;font-size:.88rem}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.btn.ico{min-width:40px;padding:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.stack{display:grid;gap:12px}
+input[type=text],input[type=url],input[type=password],textarea,select{width:100%;min-height:42px;background:var(--bg2);border:1px solid var(--edge);border-radius:8px;padding:9px 12px}
+textarea{min-height:92px;resize:vertical}
+input[type=color]{width:64px;height:44px;padding:2px;background:var(--bg2);border:1px solid var(--edge);border-radius:8px;cursor:pointer}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:var(--acc);flex:0 0 20px}
+label.fld{display:grid;gap:5px}
+label.chk{display:flex;gap:10px;align-items:flex-start;min-height:30px}
+.hint{font-size:.88rem;color:var(--mut)}
+.warnt{font-size:.88rem;color:var(--warn)}
+.errt{font-size:.88rem;color:var(--bad)}
+.card{position:relative;background:var(--surf);border:1px solid var(--line);border-radius:var(--ra) var(--rb) var(--ra) var(--rb);padding:14px;min-width:0}
+#app:not([data-skin="sober"]) .card::after{content:"";position:absolute;top:7px;left:7px;width:16px;height:16px;border-left:1px solid var(--acc);border-top:1px solid var(--acc);opacity:.55;pointer-events:none}
+#app:not([data-skin="sober"]) .card:focus-within,#app:not([data-skin="sober"]) .card:hover{box-shadow:0 0 22px -8px color-mix(in srgb,var(--acc) 55%,transparent)}
+.thread{height:30px;display:block;margin-inline:auto;width:60px}
+#app[data-skin="sober"] .thread{display:none}
+.thread path{fill:none;stroke:var(--acc);stroke-width:1.4;opacity:.6}
+.thread circle{fill:var(--acc)}
+.eyebrow{font:500 .75rem var(--fm);letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}
+
+/* Vacío */
+.empty{display:grid;gap:18px;text-align:center;justify-items:center;padding:24px 4px 8px}
+.empty h1{font-size:clamp(1.6rem,6cqi,2.5rem)}
+.empty .lead{max-width:44ch;color:var(--mut)}
+.doors{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;width:100%;max-width:720px}
+.door{display:grid;gap:6px;justify-items:center;text-align:center;padding:16px 8px;min-height:116px;background:var(--surf);border:1px solid var(--edge);border-radius:var(--ra) var(--rb) var(--ra) var(--rb);cursor:pointer}
+.door:hover,.door[aria-expanded="true"]{border-color:var(--acc);background:var(--surf2)}
+.door svg{width:30px;height:30px;stroke:var(--acc)}
+.door b{font-weight:600}
+.door span{font-size:.82rem;color:var(--mut)}
+.drop{width:100%;max-width:720px;border:1px dashed var(--edge);border-radius:12px;padding:12px;color:var(--mut);background:transparent;cursor:pointer}
+.drop.over{border-color:var(--acc);color:var(--fg)}
+.panel{width:100%;max-width:720px;text-align:left;border-color:var(--acc)}
+.samples{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.samples button{padding:0;border:2px solid var(--line);background:none;border-radius:8px;overflow:hidden;cursor:pointer;text-align:left}
+.samples button[aria-pressed="true"]{border-color:var(--acc)}
+.samples span{display:block;font-size:.78rem;padding:3px 6px;color:var(--mut)}
+.ph{aspect-ratio:4/3;width:100%;overflow:hidden;border-radius:6px}
+.ph svg{display:block;width:100%;height:100%}
+
+/* Constructor */
+.head{display:grid;gap:12px}
+.head .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.mark{display:flex;gap:12px;align-items:center}
+.mark .ph{width:84px;flex:0 0 84px}
+.mark .chip{width:56px;height:56px;border-radius:50% 40% 55% 45%;background:var(--acc);flex:0 0 56px}
+.mark q{font-style:italic;color:var(--fg)}
+.sec{display:grid;gap:12px}
+.sec header{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sec .tg{flex:1 1 180px;min-width:0;display:flex;align-items:center;gap:10px;background:none;border:0;text-align:left;cursor:pointer;min-height:44px;padding:0}
+.sec .tg svg{width:24px;height:24px;stroke:var(--acc);flex:0 0 24px}
+.sec .tg strong{display:block;font-weight:600;overflow-wrap:anywhere}
+.sec .tg small{display:block;color:var(--mut);font-size:.82rem}
+.sec .ctrl{display:flex;gap:4px;flex-wrap:wrap}
+.badge{display:inline-block;font:500 .72rem var(--fm);padding:2px 7px;border-radius:99px;border:1px solid var(--edge);color:var(--mut)}
+.badge.new{border-color:var(--acc);color:var(--acc)}
+.editor{display:grid;gap:12px;border-top:1px dashed var(--line);padding-top:12px}
+.item{display:grid;gap:8px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg2)}
+.item .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.item .thumb{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;align-items:start}
+@container frame (max-width:540px){.item .thumb{grid-template-columns:1fr}}
+.menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+.menu button{display:grid;grid-template-columns:28px 1fr;gap:2px 10px;text-align:left;align-items:start;padding:10px;background:var(--bg2);border:1px solid var(--edge);border-radius:var(--ra) 14px var(--ra) 14px;cursor:pointer}
+.menu button:hover{border-color:var(--acc)}
+.menu svg{width:24px;height:24px;stroke:var(--acc);grid-row:span 2}
+.menu small{color:var(--mut);font-size:.82rem}
+.meter{height:10px;border-radius:99px;background:var(--bg2);border:1px solid var(--line);overflow:hidden}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--cy))}
+.canvas{position:relative;display:grid;grid-template-columns:repeat(12,1fr);grid-auto-rows:46px;gap:0;border:1px dashed var(--edge);border-radius:12px;background:repeating-linear-gradient(90deg,transparent 0 calc(100%/12 - 1px),var(--line) calc(100%/12 - 1px) calc(100%/12)),var(--bg2);touch-action:none;min-height:322px}
+.tile{position:relative;margin:3px;border:1px solid var(--acc);background:color-mix(in srgb,var(--acc) 14%,var(--surf));border-radius:var(--ra) 14px var(--ra) 14px;padding:6px 8px;cursor:grab;display:flex;gap:6px;align-items:flex-start;overflow:hidden;font-size:.88rem;user-select:none}
+.tile .n{font:500 .72rem var(--fm);background:var(--acc);color:var(--acc-ink);border-radius:99px;padding:1px 7px;flex:0 0 auto}
+.tile:active{cursor:grabbing}
+.canvas-off{display:none}
+@container frame (max-width:540px){.canvas{display:none}.canvas-off{display:block}}
+.seg3{display:flex;gap:8px;flex-wrap:wrap}
+
+/* Juego */
+.game{display:grid;gap:10px}
+.garden{display:grid;grid-template-columns:repeat(9,1fr);gap:2px;border:1px solid var(--edge);border-radius:14px;padding:6px;background:var(--bg2);max-width:520px;margin-inline:auto;width:100%}
+.cell{aspect-ratio:1;border-radius:6px;display:grid;place-items:center;background:color-mix(in srgb,var(--acc) 6%,var(--surf));cursor:pointer;border:0;padding:0}
+.cell.wall{background:color-mix(in srgb,var(--vio) 28%,var(--surf));cursor:not-allowed}
+.cell svg{width:78%;height:78%}
+.pad{display:grid;grid-template-columns:repeat(3,44px);gap:6px;justify-content:center}
+.pad .btn{min-height:44px}
+.pad .u{grid-column:2}
+.pad .l{grid-column:1;grid-row:2}.pad .d{grid-column:2;grid-row:2}.pad .r{grid-column:3;grid-row:2}
+.menu-cart{border-color:var(--acc)}
+
+/* Sitio visto por el visitante */
+.site{display:grid;gap:14px;border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--surf);min-width:0}
+.hero{display:grid;gap:10px;border-radius:12px;overflow:hidden}
+.hero .ph{aspect-ratio:16/6}
+.hero h2{font-size:clamp(1.3rem,5cqi,2rem);color:var(--acc)}
+.hero blockquote{margin:0;font:italic 500 1.15rem/1.4 var(--fb);border-left:3px solid var(--acc);padding-left:12px}
+.band{height:70px;border-radius:12px;background:linear-gradient(120deg,var(--acc),var(--cy))}
+.ssec{display:grid;gap:10px;min-width:0}
+.ssec h3{font-size:1.05rem}
+.site-free{display:grid;grid-template-columns:repeat(12,1fr);grid-auto-rows:minmax(46px,auto);gap:12px;align-items:start}
+.gal{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.gal figure{margin:0;display:grid;gap:4px}
+.gal figcaption{font-size:.82rem;color:var(--mut)}
+.vid{display:grid;gap:8px;border:1px solid var(--line);border-radius:10px;padding:10px}
+.poster{position:relative}
+.poster .play{position:absolute;inset:auto auto 8px 8px}
+.list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.list li{border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:2px}
+.price{font:500 .95rem var(--fm);color:var(--acc)}
+.pv-grid{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:14px;align-items:start}
+@container frame (max-width:700px){.pv-grid{grid-template-columns:1fr}}
+.iss{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.iss li{border-left:3px solid var(--edge);padding:6px 10px;background:var(--bg2);border-radius:0 8px 8px 0;display:grid;gap:4px;font-size:.9rem}
+.iss li.block{border-color:var(--bad)}.iss li.warn{border-color:var(--warn)}.iss li.info{border-color:var(--cy)}
+.iss b{font-weight:600}
+.plain{background:#fff;color:#111;font:16px/1.5 Georgia,'Times New Roman',serif;padding:16px;border-radius:6px;border:1px solid #999}
+.plain a{color:#0000ee}.plain h1,.plain h2{font-family:Georgia,serif;font-weight:700;color:#111}
+.plain h1{font-size:1.6rem}.plain h2{font-size:1.2rem;margin-top:14px}
+.plain ul{padding-left:20px}
+.steps{display:flex;gap:6px;flex-wrap:wrap}
+.steps li{list-style:none;font:500 .8rem var(--fm);padding:4px 10px;border:1px solid var(--line);border-radius:99px;color:var(--mut)}
+.steps li[aria-current="step"]{border-color:var(--acc);color:var(--acc)}
+.steps{margin:0;padding:0}
+.tree{font:400 .85rem/1.6 var(--fm);background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:12px;overflow-x:auto;white-space:pre}
+.words{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px;font:500 .9rem var(--fm)}
+.words span{border:1px solid var(--edge);border-radius:6px;padding:4px 8px;background:var(--bg2)}
+.hosts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom,0px));z-index:30;width:max-content;max-width:min(520px,calc(100vw - 32px));padding:10px 14px;border:1px solid var(--acc);border-radius:10px;background:var(--surf2);color:var(--fg);font-size:.92rem}
+.toast:empty{display:none}
+.feeditem{display:grid;gap:6px}
+.feeditem h3{font:600 1rem var(--fb)}
+.why{font:400 .8rem var(--fm);color:var(--mut)}
+
+/* ───── Secciones de la página ───── */
+.sect{margin-top:36px;display:grid;gap:12px}
+.sect h2{font-size:1.4rem;color:var(--acc)}
+.cuts{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.cuts div{border:1px solid var(--line);border-radius:var(--ra) var(--rb) var(--ra) var(--rb);padding:12px;background:var(--surf);display:grid;gap:4px}
+.cuts b{font:500 .85rem var(--fm);color:var(--acc)}
+.nope{columns:2 260px;column-gap:24px;padding-left:20px}
+</style>
+
+<div class="wrap" id="root-wrap">
+  <header class="top">
+    <p class="lbl">Prototipo navegable · docs/territorio.md</p>
+    <h1>Territorio</h1>
+    <p class="lead">Así se vería y se usaría la app. A la derecha está la interfaz funcionando con datos de ejemplo: puedes escribir, reordenar, mover cosas y publicar. A la izquierda va el guion de cada pantalla: <b>qué ves</b>, <b>qué haces</b> y <b>qué pasa por dentro</b>. Nada de lo que hagas aquí se guarda ni se publica de verdad.</p>
+    <div class="tools" role="group" aria-label="Cómo mirar el prototipo">
+      <div class="tool"><span class="lbl" id="l-dev">Aparato</span>
+        <div class="seg" role="group" aria-labelledby="l-dev">
+          <button type="button" data-g="device" data-v="phone" aria-pressed="false">Teléfono 360</button>
+          <button type="button" data-g="device" data-v="desktop" aria-pressed="true">Escritorio</button>
+        </div></div>
+      <div class="tool"><span class="lbl" id="l-skin">Piel</span>
+        <div class="seg" role="group" aria-labelledby="l-skin">
+          <button type="button" data-g="skin" data-v="bio" aria-pressed="true">Bioluminiscente</button>
+          <button type="button" data-g="skin" data-v="sober" aria-pressed="false">Sobria</button>
+        </div></div>
+      <div class="tool"><span class="lbl" id="l-th">Tema</span>
+        <div class="seg" role="group" aria-labelledby="l-th">
+          <button type="button" data-g="theme" data-v="auto" aria-pressed="true">Sistema</button>
+          <button type="button" data-g="theme" data-v="light" aria-pressed="false">Claro</button>
+          <button type="button" data-g="theme" data-v="dark" aria-pressed="false">Oscuro</button>
+        </div></div>
+    </div>
+  </header>
+
+  <nav class="scenes" id="scenes" aria-label="Escenas del recorrido"></nav>
+
+  <div class="lab" id="lab" data-device="desktop">
+    <section class="guide" id="guide" aria-live="polite"></section>
+    <div class="stage">
+      <div class="fwrap"><div class="frame-holder"><div id="app" data-skin="bio"></div></div></div>
+    </div>
+  </div>
+
+  <section class="sect" aria-labelledby="map-t">
+    <h2 id="map-t">El mapa de pantallas</h2>
+    <p class="hint">Cada flecha es algo que la persona hace con la mano, no un trámite. Se puede entrar a cualquier pantalla desde las pestañas de arriba.</p>
+    <pre class="mermaid">
+flowchart LR
+  A[Lienzo vacío] --> B[Constructor]
+  B <--> C[Cómo me ven]
+  C --> D[Publicar]
+  D --> E[Alojar en un hosting]
+  F[Feed] -- retener --> B
+  B -. opcional .-> G[Mundo con juego]
+  G -. siempre .-> H[Versión llana]
+    </pre>
+  </section>
+
+  <section class="sect" aria-labelledby="cuts-t">
+    <h2 id="cuts-t">Qué se construye primero</h2>
+    <p class="hint">Cada corte es usable por sí solo. Lo construyen agentes Codex en copias aisladas del repositorio y Opus revisa cada diff.</p>
+    <div class="cuts">
+      <div><b>T1</b><strong>Poner la primera foto y publicar</strong><span class="hint">Lienzo vacío, una sección de galería, persistencia en el navegador, descarga de la carpeta.</span></div>
+      <div><b>T2</b><strong>Más secciones</strong><span class="hint">Texto, enlaces, colección, portafolio. Reordenar con botones. «Cómo me ven».</span></div>
+      <div><b>T3</b><strong>Video, ofertas y piel</strong><span class="hint">Portada con clic, clips cortos, productos con enlace externo, la piel bioorgánica.</span></div>
+      <div><b>T4</b><strong>Colocar donde quieras</strong><span class="hint">Disposición libre con ratón y teclado, perillas de las plantillas.</span></div>
+      <div><b>T5</b><strong>Mundo con juego</strong><span class="hint">Código propio en la caja aislada, siempre con su versión llana.</span></div>
+    </div>
+  </section>
+
+  <section class="sect" aria-labelledby="nope-t">
+    <h2 id="nope-t">Lo que este prototipo no hace</h2>
+    <ul class="nope hint">
+      <li>No guarda nada: al recargar vuelve al lienzo vacío.</li>
+      <li>No firma ni cifra: la frase, las palabras y las firmas son simulaciones, y las palabras de ejemplo no son una llave.</li>
+      <li>No descarga archivos: la carpeta se muestra como árbol.</li>
+      <li>Las fotos son dibujos generados; el video no se conecta a ningún sitio.</li>
+      <li>Los libros, el taller, los precios y los enlaces de pago son inventados.</li>
+      <li>La app real no pide cuentas y no cobra: los productos solo se muestran y se enlazan a un pago externo.</li>
+    </ul>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+(()=>{
+'use strict';
+const rootEl=document.documentElement;
+const $=(s,r=document)=>r.querySelector(s);
+const $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let uid=0;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ───── Color: la luz de la app sale de la marca, con contraste garantizado ───── */
+const hexRgb=h=>{const n=parseInt(h.slice(1),16);return[(n>>16)&255,(n>>8)&255,n&255]};
+const lum=([r,g,b])=>{const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(r)+.7152*f(g)+.0722*f(b)};
+const contrast=(a,b)=>{const x=lum(hexRgb(a)),y=lum(hexRgb(b));return((x>y?x:y)+.05)/((x>y?y:x)+.05)};
+function hsl2hex(h,s,l){h=((h%360)+360)%360;const c=(1-Math.abs(2*l-1))*s,x=c*(1-Math.abs((h/60)%2-1)),m=l-c/2;
+  const [r,g,b]=h<60?[c,x,0]:h<120?[x,c,0]:h<180?[0,c,x]:h<240?[0,x,c]:h<300?[x,0,c]:[c,0,x];
+  return'#'+[r,g,b].map(v=>Math.round((v+m)*255).toString(16).padStart(2,'0')).join('')}
+function hexHue(hex){const[r,g,b]=hexRgb(hex).map(v=>v/255);const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;if(!d)return 150;
+  const h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;return((h*60)+360)%360}
+const hashHue=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return h%360};
+const isDark=()=>rootEl.dataset.theme?rootEl.dataset.theme==='dark':!matchMedia('(prefers-color-scheme: light)').matches;
+function accentFor(hue,ground,min){const dark=isDark();let l=dark?.62:.4;
+  for(let i=0;i<60;i++){const hex=hsl2hex(hue,.82,l);if(contrast(hex,ground)>=min)return hex;l+=dark?.01:-.01}
+  return dark?'#ffffff':'#000000'}
+
+/* ───── Datos de ejemplo ───── */
+const SAMPLES=[
+ {id:'spore',name:'Espora',hue:160,mb:3.1},
+ {id:'myc',name:'Micelio',hue:285,mb:2.4},
+ {id:'circ',name:'Circuito',hue:195,mb:1.8},
+ {id:'shore',name:'Orilla',hue:38,mb:2.9}];
+const art=s=>{const c=`hsl(${s.hue} 90% 72%)`;
+ if(s.id==='spore')return`<g fill="${c}"><circle cx="80" cy="60" r="13" opacity=".95"/><circle cx="50" cy="40" r="5" opacity=".7"/><circle cx="112" cy="82" r="7" opacity=".7"/><circle cx="36" cy="88" r="3" opacity=".6"/><circle cx="124" cy="34" r="3.5" opacity=".6"/></g>`;
+ if(s.id==='myc')return`<g fill="none" stroke="${c}" stroke-width="1.3" opacity=".85"><path d="M8 104C40 72 52 92 80 62S132 40 154 18"/><path d="M18 114C50 92 72 102 100 82S142 72 156 50"/><path d="M80 62C92 42 84 30 96 12"/><path d="M52 84C48 66 36 60 30 44"/></g>`;
+ if(s.id==='circ')return`<g fill="none" stroke="${c}" stroke-width="1.4"><path d="M8 30H48V60H90V30H152"/><path d="M28 100H70V80H120V100H152"/></g><g fill="${c}"><circle cx="48" cy="60" r="3"/><circle cx="90" cy="30" r="3"/><circle cx="70" cy="80" r="3"/><circle cx="120" cy="100" r="3"/></g>`;
+ return`<g fill="none" stroke="${c}" stroke-width="1.3" opacity=".85"><path d="M0 78q20-10 40 0t40 0t40 0t40 0"/><path d="M0 92q20-10 40 0t40 0t40 0t40 0"/><path d="M0 106q20-10 40 0t40 0t40 0t40 0"/></g><circle cx="120" cy="30" r="11" fill="${c}" opacity=".8"/>`};
+function ph(key,alt,extra=''){const s=SAMPLES.find(x=>x.id===key)||SAMPLES[0];const u=++uid,h=s.hue;
+ return`<div class="ph ${extra}" role="img" aria-label="${esc(alt||s.name)}"><svg viewBox="0 0 160 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><radialGradient id="g${u}" cx="50%" cy="56%" r="72%"><stop offset="0" stop-color="hsl(${h} 80% 50%)"/><stop offset=".55" stop-color="hsl(${h} 60% 20%)"/><stop offset="1" stop-color="hsl(${h} 50% 7%)"/></radialGradient></defs><rect width="160" height="120" fill="url(#g${u})"/>${art(s)}</svg></div>`}
+
+const TYPES={
+ text:{label:'Texto',desc:'Presentación, notas, un manifiesto',title:'Presentación',icon:'<path d="M4 6h16M4 11h16M4 16h10"/>'},
+ gallery:{label:'Galería',desc:'Fotos y obra gráfica',title:'Obra',icon:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M3 17l5-4 4 3 3-2 6 4"/>'},
+ video:{label:'Video',desc:'Un enlace con portada o un clip tuyo',title:'Video',icon:'<rect x="3" y="5" width="18" height="14" rx="4"/><path d="M10 9l5 3-5 3z"/>'},
+ links:{label:'Enlaces',desc:'Lugares que quieres señalar',title:'Enlaces',icon:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'},
+ collection:{label:'Colección',desc:'Libros, discos, películas, lo que recomiendas',title:'Lo que leo',icon:'<path d="M4 20h16M6 4v16M11 7v13M16 5l3 14"/>'},
+ work:{label:'Creaciones',desc:'Portafolio: piezas con su ficha',title:'Piezas',icon:'<path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14"/><path d="M5 19l8-8"/>'},
+ offer:{label:'Servicios y productos',desc:'Lo que ofreces, con contacto o enlace externo',title:'Servicios y piezas',icon:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>'}};
+const icon=t=>`<svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TYPES[t].icon}</svg>`;
+const RELS=['Me ayudó a comprender','Me inspiró','Lo recomiendo','Para ver después'];
+const FIELDS={
+ links:[['label','Etiqueta','text'],['url','Dirección','url'],['rel','Tipo de enlace','sel',RELS],['note','Una nota tuya','text']],
+ collection:[['kind','Qué es','sel',['Libro','Disco','Película','Otro']],['title','Título','text'],['by','Quién lo hizo','text'],['status','Estado','sel',['Ya lo viví','Quiero vivirlo','Lo recomiendo']],['note','Tu nota','text']],
+ work:[['title','Título','text'],['year','Año','text'],['tech','Técnica','text'],['desc','Descripción','area']],
+ offer:[['kind','Es un','sel',['Servicio','Producto']],['title','Nombre','text'],['desc','Descripción','area'],['price','Precio (texto libre, con moneda)','text'],['contact','Contacto o enlace de compra externo','text'],['avail','Disponibilidad','sel',['Disponible','Por encargo','Agotado']]]};
+const FEED=[
+ {id:'f1',title:'Cómo los hongos reparten el trabajo bajo el suelo',src:'Raíces Abiertas',kind:'Blog',by:'Raíces Abiertas',min:'hace 2 h'},
+ {id:'f2',title:'Entrevista con una ceramista de hornos de leña',src:'Revista Barro',kind:'Revista',by:'Revista Barro',min:'hace 5 h'},
+ {id:'f3',title:'Un archivo de sonidos de cuevas y minas',src:'Archivo Subterráneo',kind:'Disco',by:'Archivo Subterráneo',min:'ayer'},
+ {id:'f4',title:'Cartografías afectivas: mapas hechos a mano',src:'Atlas Doméstico',kind:'Libro',by:'Atlas Doméstico',min:'ayer'},
+ {id:'f5',title:'Por qué dejé de medir mis visitas',src:'Cuaderno de Sombras',kind:'Blog',by:'Cuaderno de Sombras',min:'hace 3 días'}];
+
+const S={tab:'terr',view:'empty',skin:'bio',device:'desktop',layout:'stack',
+ door:null,sel:{photo:'spore',alt:'',own:'mine',source:'',phrase:'',link:'',color:'#2fd69a'},
+ mark:null,title:'Mi territorio',contact:'',sections:[],open:null,addMenu:false,pick:null,err:{},fresh:{},
+ pv:{plain:false,loaded:{}},game:{x:0,y:2,found:false,msg:'Estás en el borde del micelio. Busca la semilla que brilla.'},
+ pub:{step:0,pass:'',pass2:'',words:null,ack:false,busy:false,error:''},key:false,
+ sources:[],retained:new Set(),retainFor:null,unsaved:0,toast:'',focus:null,scene:0};
+const sid=()=>'s'+(++uid);
+const mk=(type,title,items=[],x={})=>({id:sid(),type,title:title||TYPES[type].title,hidden:false,hide:false,body:'',items,...x});
+const sec=id=>S.sections.find(s=>s.id===id);
+const mdLite=s=>String(s||'').split(/\n{2,}/).map(p=>p.trim()).filter(Boolean).map(p=>`<p>${esc(p).replace(/\n/g,'<br>')}</p>`).join('');
+
+function fullPreset(broken=false){
+ S.mark={kind:'photo',value:'spore',alt:'Una espora luminosa sobre un fondo oscuro'};
+ S.title='Taller Micelio';S.contact='hola@tallermicelio.example';S.layout='stack';S.key=false;
+ S.sections=[
+  mk('text','Presentación',[],{body:'Soy Ximena. Hago cerámica que crece como los hongos: piezas pequeñas, hornos de leña y mucha paciencia.\n\nAquí muestro lo que hago, lo que leo y lo que ofrezco.'}),
+  mk('gallery','Obra',[
+   {src:'myc',alt:'Jarrón de cerámica con vetas que parecen micelio',own:'mine',lic:'Todos los derechos reservados'},
+   {src:'circ',alt:broken?'':'Placa de arcilla con trazos como un circuito',own:'mine',lic:'Todos los derechos reservados'},
+   {src:'shore',alt:'Orilla fotografiada por otra persona, usada como referencia',own:'other',source:'https://fotos.ejemplo.org/orilla'}]),
+  mk('video','Video del horno',[{mode:'link',url:'https://video.ejemplo.org/horno-de-lena',title:'El horno de leña, de la carga a la apertura',poster:'myc'}]),
+  mk('collection','Lo que leo y escucho',[
+   {kind:'Libro',title:'Mil mesetas',by:'Deleuze y Guattari',status:'Ya lo viví',note:'Lo releo por capítulos.'},
+   {kind:'Libro',title:'El hongo del fin del mundo',by:'Anna Tsing',status:'Lo recomiendo',note:'Mi favorito del año.'},
+   {kind:'Disco',title:'Kid A',by:'Radiohead',status:'Lo recomiendo',note:'Para amasar barro.'},
+   {kind:'Película',title:'Ghost in the Shell (1995)',by:'Mamoru Oshii',status:'Ya lo viví',note:''}]),
+  mk('offer','Servicios y piezas',[
+   {kind:'Servicio',title:'Taller de cerámica orgánica, 4 sesiones',desc:'Para quien nunca ha tocado barro. Grupos de seis.',price:'180.000 COP',contact:'hola@tallermicelio.example',avail:'Disponible'},
+   {kind:'Producto',title:'Jarrón micelio',desc:'Pieza única, 24 cm. Hecha por encargo.',price:'95.000 COP',contact:'https://pagos.ejemplo.org/jarron-micelio',avail:'Por encargo'}],{hide:false})];
+ S.open=null;S.addMenu=false;S.pick=null;S.err={};S.fresh={};S.pv={plain:false,loaded:{}};S.retained=new Set();
+ S.game={x:0,y:2,found:false,msg:'Estás en el borde del micelio. Busca la semilla que brilla.'};
+ S.sources=[];}
+
+/* ───── Derivados ───── */
+function markHue(){const m=S.mark;if(!m)return 160;
+ if(m.kind==='photo')return(SAMPLES.find(s=>s.id===m.value)||SAMPLES[0]).hue;
+ if(m.kind==='color')return hexHue(m.value);
+ return hashHue(m.value)}
+function applyTokens(){const app=$('#app');const ground=getComputedStyle(rootEl).getPropertyValue('--bg').trim()||'#060c0b';
+ const hue=S.mark?markHue():(isDark()?160:156);
+ const acc=S.mark?accentFor(hue,ground,isDark()?7:4.5):getComputedStyle(rootEl).getPropertyValue('--acc').trim();
+ const ink=contrast(acc,'#03140d')>=contrast(acc,'#ffffff')?'#03140d':'#ffffff';
+ app.style.setProperty('--acc',acc);app.style.setProperty('--acc-ink',ink)}
+function sizeMb(){let mb=0;S.sections.forEach(s=>{if(s.type==='gallery')s.items.forEach(i=>mb+=(SAMPLES.find(x=>x.id===i.src)?.mb||2)*.22);
+ if(s.type==='video')s.items.forEach(i=>{if(i.mode==='file')mb+=i.mb||0})});return mb}
+const fmt=n=>n.toLocaleString('es-CO',{maximumFractionDigits:1,minimumFractionDigits:1});
+function issues(){const out=[];
+ S.sections.forEach(s=>{if(s.hidden)return;
+  if(s.type==='gallery')s.items.forEach((it,i)=>{
+   if(!(it.alt||'').trim()&&!it.deco)out.push({lvl:'block',t:'Falta el texto alternativo',d:`En «${s.title}», la foto ${i+1} no tiene descripción. Quien usa lector de pantalla no sabría qué hay en ella.`,sec:s.id});
+   if(it.own==='other'&&!(it.source||'').trim())out.push({lvl:'block',t:'Falta de dónde viene una obra ajena',d:`En «${s.title}», la foto ${i+1} es de otra persona. Se muestra por enlace, pero necesita su fuente.`,sec:s.id})});
+  if(s.type==='video')s.items.forEach(it=>{if(it.mode==='link'&&!/^https?:\/\//.test(it.url||''))out.push({lvl:'block',t:'La dirección del video no es válida',d:`En «${s.title}», escribe una dirección que empiece con https.`,sec:s.id})});
+  if(s.type==='offer')s.items.forEach(it=>{if(!(it.contact||'').trim())out.push({lvl:'warn',t:'Un producto o servicio sin contacto',d:`«${it.title||'Sin nombre'}» no dice cómo contactarte o comprar.`,sec:s.id})});
+  if(S.layout==='world'&&s.hide)out.push({lvl:'info',t:'Solo se alcanza dentro del juego',d:`«${s.title}» está escondida en el juego. La versión llana siempre la muestra, y el enlace «Ver versión sin juego» queda visible.`,sec:s.id})});
+ if(!S.contact.trim())out.push({lvl:'warn',t:'Sin contacto en tu mundo',d:'Quien quiera pedir un retiro o escribirte no tendría cómo.',sec:null});
+ if(S.sections.some(s=>s.type==='offer'&&!s.hidden))out.push({lvl:'info',t:'Con productos, elige bien el hosting',d:'GitHub Pages no admite sitios cuyo fin principal sea comercial. Cloudflare Pages u otro hosting estático sirve.',sec:null});
+ return out}
+
+/* ───── Vistas ───── */
+const brandSvg=`<svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" style="color:var(--acc)"><path d="M16 29V15M16 15C16 9 11 7 6 6M16 15c0-5 5-7 10-8M16 22c-4-1-7-4-9-8M16 22c4-1 7-4 9-8"/><circle cx="6" cy="6" r="2" fill="currentColor"/><circle cx="26" cy="7" r="2" fill="currentColor"/><circle cx="16" cy="29" r="1.6" fill="currentColor"/></svg>`;
+const threadSvg=`<svg class="thread" viewBox="0 0 60 30" aria-hidden="true"><path d="M30 0C22 8 38 14 30 30"/><path d="M30 12C42 10 48 14 54 8" opacity=".6"/><circle cx="30" cy="15" r="2.2"/></svg>`;
+
+function chrome(){const un=S.unsaved;
+ return`<div class="bar"><div class="brand">${brandSvg}<strong>${esc(S.mark?S.title:'Territorio')}</strong></div>
+ <div class="bk" role="status"><span>Copia en este navegador</span> <b id="bk">${un===0?'maleta al día':un+' cambio'+(un>1?'s':'')+' sin guardar en maleta'}</b> <button class="btn sm" data-act="save">Guardar maleta</button></div></div>
+ <div class="tabs" role="group" aria-label="Secciones de la app"><button data-act="tab" data-v="terr" ${S.tab==='terr'?'aria-current="page"':''}>Territorio</button><button data-act="tab" data-v="feed" ${S.tab==='feed'?'aria-current="page"':''}>Feed</button></div>`}
+
+function vEmpty(){
+ const doors=[['photo','Una foto','Ver nacer la página','<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M3 17l5-4 4 3 3-2 6 4"/>'],
+  ['phrase','Una frase','Tuya o que te acompaña','<path d="M4 6h16M4 11h16M4 16h10"/>'],
+  ['link','Un enlace','Algo que ya existe','<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'],
+  ['color','Un color','La luz de tu página','<circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16" opacity=".4"/>']];
+ return`<div class="empty"><p class="eyebrow">Territorio vacío</p><h1>Pon aquí lo primero</h1><p class="lead">Una foto, una frase, un enlace o un color. La página nace alrededor, y todo lo demás llega cuando quieras.</p>
+ <div class="doors">${doors.map(([k,l,h,p])=>`<button class="door" data-act="door" data-v="${k}" aria-expanded="${S.door===k}" data-fk="door-${k}"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg><b>${l}</b><span>${h}</span></button>`).join('')}</div>
+ <button class="drop" id="drop" data-act="door" data-v="photo">o arrastra un archivo aquí, o pulsa para elegirlo</button>
+ ${S.door?doorPanel():''}</div>`}
+
+function doorOk(){const d=S.door,s=S.sel;
+ return d==='photo'?!!(s.alt.trim()&&(s.own==='mine'||s.source.trim())):d==='phrase'?!!s.phrase.trim():d==='link'?/^https?:\/\//.test(s.link):true}
+function doorPanel(){const d=S.door,s=S.sel;let inner='';
+ if(d==='photo'){const sm=SAMPLES.find(x=>x.id===s.photo);
+  inner=`<h2 class="lbl">Elige una foto de ejemplo</h2><div class="samples" role="group" aria-label="Fotos de ejemplo">${SAMPLES.map(x=>`<button data-act="selPhoto" data-v="${x.id}" aria-pressed="${s.photo===x.id}">${ph(x.id,x.name)}<span>${x.name} · ${fmt(x.mb)} MB</span></button>`).join('')}</div>
+  <label class="fld"><span>Cuenta qué se ve (texto alternativo, obligatorio)</span><input type="text" data-bind="door:alt" value="${esc(s.alt)}" id="alt0" data-fk="alt0" placeholder="Por ejemplo: una espora brillante en la oscuridad"></label>
+  <div class="stack" role="radiogroup" aria-label="De quién es la foto"><label class="chk"><input type="radio" name="own0" data-bind="door:own" value="mine" ${s.own==='mine'?'checked':''}> <span>Es mía</span></label><label class="chk"><input type="radio" name="own0" data-bind="door:own" value="other" ${s.own==='other'?'checked':''}> <span>Es de otra persona (se muestra por enlace, no se copia)</span></label></div>
+  ${s.own==='other'?`<label class="fld"><span>Dónde está</span><input type="url" data-bind="door:source" value="${esc(s.source)}" placeholder="https://"></label>`:''}
+  <p class="hint">Al guardarla se gira bien, se quita la ubicación y otros datos ocultos, y se reduce. Esta pasaría de ${fmt(sm.mb)} MB a unos ${fmt(sm.mb*.22)} MB.</p>`}
+ if(d==='phrase')inner=`<label class="fld"><span>Escribe una frase</span><textarea data-bind="door:phrase" id="ph0" data-fk="ph0" maxlength="140" placeholder="Algo tuyo, o que te acompaña">${esc(s.phrase)}</textarea></label>`;
+ if(d==='link')inner=`<label class="fld"><span>Pega una dirección</span><input type="url" data-bind="door:link" id="lk0" data-fk="lk0" value="${esc(s.link)}" placeholder="https://"></label><p class="hint">No se copia nada: tu página solo apunta a ella.</p>`;
+ if(d==='color'){const g=getComputedStyle(rootEl).getPropertyValue('--bg').trim();const a=accentFor(hexHue(s.color),g,isDark()?7:4.5);
+  inner=`<div class="row"><label class="fld"><span>Elige un color</span><input type="color" data-bind="door:color" data-live="color" value="${s.color}" aria-label="Color de tu marca"></label><div class="stack"><span class="lbl">La luz que saldría</span><div class="row"><i id="swatch" style="width:40px;height:40px;border-radius:50% 40% 55% 45%;background:${a};display:inline-block;border:1px solid var(--edge)"></i><span class="mono" id="swr">contraste ${fmt(contrast(a,g))} a 1</span></div></div></div><p class="hint">El color se ajusta solo si no se lee bien sobre el fondo.</p>`}
+ const ok=doorOk();
+ return`<div class="card panel stack" role="group" aria-label="Poner la primera cosa">${inner}<div class="row"><button class="btn pri" data-act="doorGo" ${ok?'':'disabled'}>Empezar con esto</button><button class="btn" data-act="door" data-v="">Cancelar</button></div>${d==='photo'&&!ok?'<p class="warnt">Falta la descripción'+(s.own==='other'?' o la fuente':'')+' para continuar.</p>':''}</div>`}
+
+function secCard(s,i){const T=TYPES[s.type];const open=S.open===s.id;
+ const n=s.type==='text'?'texto':`${s.items.length} elemento${s.items.length===1?'':'s'}`;
+ const flags=[s.hidden?'<span class="badge">oculta</span>':'',S.fresh[s.id]?'<span class="badge new">nuevo del feed</span>':'',S.layout==='world'&&s.hide?'<span class="badge">en el juego</span>':''].join(' ');
+ return`<article class="card sec" data-sec="${s.id}"><header><button class="tg" data-act="open" data-id="${s.id}" aria-expanded="${open}" data-fk="tg-${s.id}">${icon(s.type)}<span><strong>${esc(s.title)}</strong><small>${T.label} · ${n} ${flags}</small></span></button>
+  <div class="ctrl"><button class="btn sm ico" data-act="up" data-id="${s.id}" aria-label="Subir «${esc(s.title)}»" ${i===0?'disabled':''}>↑</button><button class="btn sm ico" data-act="down" data-id="${s.id}" aria-label="Bajar «${esc(s.title)}»" ${i===S.sections.length-1?'disabled':''}>↓</button><button class="btn sm" data-act="hide" data-id="${s.id}" aria-pressed="${s.hidden}">${s.hidden?'Mostrar':'Ocultar'}</button><button class="btn sm" data-act="del" data-id="${s.id}" aria-label="Quitar «${esc(s.title)}»">Quitar</button></div></header>
+  ${open?editor(s):''}</article>`}
+
+function field(s,i,[k,l,kind,opts]){const v=s.items[i][k]??'';const b=`item:${s.id}:${i}:${k}`;
+ if(kind==='sel')return`<label class="fld"><span>${l}</span><select data-bind="${b}" data-re="1">${opts.map(o=>`<option ${o===v?'selected':''}>${o}</option>`).join('')}</select></label>`;
+ if(kind==='area')return`<label class="fld"><span>${l}</span><textarea data-bind="${b}">${esc(v)}</textarea></label>`;
+ return`<label class="fld"><span>${l}</span><input type="${kind==='url'?'url':'text'}" data-bind="${b}" value="${esc(v)}"></label>`}
+
+function editor(s){let h=`<div class="editor"><label class="fld"><span>Nombre de la sección</span><input type="text" data-bind="sec:${s.id}:title" value="${esc(s.title)}"></label>`;
+ if(S.layout==='world')h+=`<label class="chk"><input type="checkbox" data-bind="sec:${s.id}:hide" data-re="1" ${s.hide?'checked':''}> <span>Esconder en el juego (la versión llana sigue mostrándola)</span></label>`;
+ if(s.type==='text')h+=`<label class="fld"><span>Texto (Markdown sencillo)</span><textarea data-bind="sec:${s.id}:body" style="min-height:140px">${esc(s.body)}</textarea></label>`;
+ if(s.type==='gallery'){
+  s.items.forEach((it,i)=>{const miss=!(it.alt||'').trim()&&!it.deco;
+   h+=`<div class="item"><div class="thumb">${ph(it.src,it.alt)}<div class="stack">
+    <label class="fld"><span>Qué se ve (texto alternativo)</span><input type="text" data-bind="item:${s.id}:${i}:alt" value="${esc(it.alt)}" ${it.deco?'disabled':''}></label>
+    <p class="warnt" data-w="alt:${s.id}:${i}" ${miss?'':'hidden'}>Falta la descripción. Es lo que oye quien usa lector de pantalla.</p>
+    <label class="chk"><input type="checkbox" data-bind="item:${s.id}:${i}:deco" data-re="1" ${it.deco?'checked':''}> <span>Es decorativa, no necesita descripción</span></label>
+    <div class="row" role="radiogroup" aria-label="De quién es"><label class="chk"><input type="radio" name="own-${s.id}-${i}" data-bind="item:${s.id}:${i}:own" data-re="1" value="mine" ${it.own==='mine'?'checked':''}> <span>Es mía</span></label><label class="chk"><input type="radio" name="own-${s.id}-${i}" data-bind="item:${s.id}:${i}:own" data-re="1" value="other" ${it.own==='other'?'checked':''}> <span>Es de otra persona</span></label></div>
+    ${it.own==='other'?`<label class="fld"><span>Dónde está (se muestra por enlace, no se copia)</span><input type="url" data-bind="item:${s.id}:${i}:source" value="${esc(it.source||'')}" placeholder="https://"></label><p class="warnt" data-w="src:${s.id}:${i}" ${(it.source||'').trim()?'hidden':''}>Sin la fuente no se puede publicar.</p>`:`<label class="fld"><span>Licencia</span><select data-bind="item:${s.id}:${i}:lic"><option ${it.lic==='Todos los derechos reservados'?'selected':''}>Todos los derechos reservados</option><option ${it.lic==='CC BY 4.0'?'selected':''}>CC BY 4.0</option><option ${it.lic==='CC BY-NC 4.0'?'selected':''}>CC BY-NC 4.0</option></select></label>`}
+    <div class="row"><button class="btn sm" data-act="delItem" data-id="${s.id}" data-i="${i}">Quitar foto</button></div></div></div></div>`});
+  h+=S.pick===s.id?`<div class="item"><span class="lbl">Elige otra foto de ejemplo</span><div class="samples">${SAMPLES.map(x=>`<button data-act="addPhoto" data-id="${s.id}" data-v="${x.id}">${ph(x.id,x.name)}<span>${x.name}</span></button>`).join('')}</div><p class="hint">Se gira, se quita la ubicación y se reduce antes de guardarla.</p></div>`:`<div class="row"><button class="btn" data-act="pick" data-id="${s.id}">+ Añadir foto</button></div>`}
+ else if(s.type==='video'){
+  s.items.forEach((it,i)=>{h+=`<div class="item"><div class="row"><span class="badge">${it.mode==='link'?'enlace con portada':'clip propio'}</span>${it.mode==='file'?`<span class="mono hint">${esc(it.name)} · ${fmt(it.mb)} MiB</span>`:''}</div>
+   <label class="fld"><span>Título</span><input type="text" data-bind="item:${s.id}:${i}:title" value="${esc(it.title||'')}"></label>
+   ${it.mode==='link'?`<label class="fld"><span>Dirección del video</span><input type="url" data-bind="item:${s.id}:${i}:url" value="${esc(it.url||'')}" placeholder="https://"></label><p class="hint">Se muestra una portada. El video solo se conecta con su sitio cuando alguien pulsa para verlo.</p>`:`<p class="hint">Se guarda tal cual, sin recomprimirlo. Sin reproducción automática.</p>`}
+   <div class="row"><button class="btn sm" data-act="delItem" data-id="${s.id}" data-i="${i}">Quitar</button></div></div>`});
+  if(S.err[s.id])h+=`<p class="errt" role="alert">${esc(S.err[s.id])}</p>`;
+  h+=`<div class="row"><button class="btn" data-act="addLinkVideo" data-id="${s.id}">+ Enlazar un video</button><button class="btn" data-act="addClip" data-id="${s.id}" data-v="ok">+ Subir un clip (18 MiB)</button><button class="btn" data-act="addClip" data-id="${s.id}" data-v="big">+ Subir un clip (41 MiB)</button></div><p class="hint">Tope por clip: 25 MiB. Para uno largo, enlázalo.</p>`}
+ else if(FIELDS[s.type]){
+  s.items.forEach((it,i)=>{h+=`<div class="item"><div class="two">${FIELDS[s.type].map(f=>field(s,i,f)).join('')}</div>${s.type==='offer'?'<p class="hint">Aquí solo se muestra. La compra ocurre en el contacto o enlace que pongas: la app no cobra ni guarda datos de compradores.</p>':''}<div class="row"><button class="btn sm" data-act="delItem" data-id="${s.id}" data-i="${i}">Quitar</button></div></div>`});
+  h+=`<div class="row"><button class="btn" data-act="addItem" data-id="${s.id}">+ Añadir ${s.type==='offer'?'oferta':s.type==='links'?'enlace':s.type==='work'?'pieza':'elemento'}</button></div>`}
+ return h+'</div>'}
+
+function layoutPanel(){
+ const L=S.layout;
+ let body='';
+ if(L==='stack')body=`<p class="hint">Las secciones van en una columna, en el orden de la lista. Es la forma más simple y la que mejor se ve en un teléfono.</p>`;
+ if(L==='free'){
+  const vis=S.sections.filter(s=>!s.hidden);ensurePlace();
+  body=`<div class="canvas" id="canvas" role="group" aria-label="Lienzo de colocación">${vis.map(s=>`<div class="tile" role="button" tabindex="0" data-tile="${s.id}" aria-label="${esc(s.title)}. Orden de lectura ${S.sections.indexOf(s)+1}. Usa las flechas para moverla y Mayús con flechas izquierda y derecha para cambiar el ancho." style="grid-column:${s.x+1}/span ${s.w};grid-row:${s.y+1}/span ${s.h}"><span class="n">${S.sections.indexOf(s)+1}</span><span>${esc(s.title)}</span></div>`).join('')}</div>
+  <div class="canvas-off card"><p class="hint">En una pantalla estrecha la colocación libre cae a columna, en el mismo orden de lectura. Prueba con «Escritorio».</p></div>
+  <p class="hint">Arrastra con el dedo o el ratón, o usa el teclado: enfoca una pieza, flechas para mover, Mayús con flechas para cambiar el ancho. Los números son el orden de lectura: no cambian al moverlas.</p>`}
+ if(L==='world')body=`<p class="hint">Un mundo con código corre en una caja aislada y solo ve lo público. Aquí, una muestra: el menú de servicios está escondido dentro de un juego. Siempre queda la versión llana.</p>${gameHtml()}`;
+ return`<section class="card stack" aria-labelledby="lay-t"><h2 class="lbl" id="lay-t">Disposición</h2><div class="seg3" role="group" aria-label="Elegir disposición"><button class="btn ${L==='stack'?'pri':''}" data-act="layout" data-v="stack" aria-pressed="${L==='stack'}">Columna</button><button class="btn ${L==='free'?'pri':''}" data-act="layout" data-v="free" aria-pressed="${L==='free'}">Libre</button><button class="btn ${L==='world'?'pri':''}" data-act="layout" data-v="world" aria-pressed="${L==='world'}">Mundo con juego</button></div>${body}</section>`}
+function ensurePlace(){let y=0;S.sections.filter(s=>!s.hidden).forEach((s,i)=>{if(s.x==null){s.w=i%2===0?7:5;s.h=2;s.x=i%2===0?0:7;s.y=y;if(i%2===1)y+=2}});}
+
+const GW=9,GH=5,WALLS=new Set(['3,0','3,1','3,3','3,4','6,1','6,2','6,4']),SEED={x:8,y:0};
+function gameHtml(){const g=S.game;let cells='';
+ for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const w=WALLS.has(x+','+y),p=g.x===x&&g.y===y,sd=SEED.x===x&&SEED.y===y;
+  cells+=`<button class="cell ${w?'wall':''}" data-act="cell" data-x="${x}" data-y="${y}" tabindex="-1" aria-label="${p?'Tú':sd?'Semilla brillante':w?'Maraña':'Camino'}">${p?'<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="5" fill="var(--acc)"/><circle cx="10" cy="10" r="8" fill="none" stroke="var(--acc)" opacity=".5"/></svg>':sd?'<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2c4 3 5 8 0 16-5-8-4-13 0-16z" fill="var(--vio)"/></svg>':w?'<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17c4-6 2-8 7-10s5-3 7-4M5 12c3 0 5 2 7 1" fill="none" stroke="var(--vio)" stroke-width="1.4"/></svg>':''}</button>`}
+ const offers=S.sections.filter(s=>s.type==='offer'&&s.hide);
+ return`<div class="game"><div class="garden" id="garden" tabindex="0" role="group" aria-label="Jardín de micelio. Usa las flechas del teclado o los botones para mover la espora hasta la semilla brillante." data-fk="garden" style="grid-template-columns:repeat(${GW},1fr)">${cells}</div>
+ <div class="pad" aria-label="Botones de movimiento"><button class="btn u" data-act="mv" data-v="u" aria-label="Arriba">↑</button><button class="btn l" data-act="mv" data-v="l" aria-label="Izquierda">←</button><button class="btn d" data-act="mv" data-v="d" aria-label="Abajo">↓</button><button class="btn r" data-act="mv" data-v="r" aria-label="Derecha">→</button></div>
+ <p class="hint" role="status">${esc(g.msg)}</p>
+ ${g.found?`<div class="card menu-cart stack"><h3>La carta del taller</h3>${offers.length?offers.map(o=>o.items.map(it=>offerLi(it)).join('')).join(''):'<p class="hint">No hay ofertas escondidas aquí. Activa «Esconder en el juego» en la sección de servicios.</p>'}<button class="btn" data-act="closeCart">Cerrar la carta</button></div>`:''}</div>`}
+function offerLi(it){const href=/^https?:\/\//.test(it.contact||'')?it.contact:null;
+ return`<li style="list-style:none" class="card"><strong>${esc(it.title)}</strong><span class="hint">${esc(it.kind)} · ${esc(it.avail)}</span><p>${esc(it.desc)}</p><span class="price">${esc(it.price)}</span><span class="hint">${href?`Compra en un pago externo: <a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(href)}</a>`:`Contacto: <span class="mono">${esc(it.contact||'sin contacto')}</span>`}</span></li>`}
+
+function vBuild(){
+ const m=S.mark;let mark='';
+ if(m.kind==='photo')mark=`<div class="mark">${ph(m.value,m.alt)}<div><span class="lbl">Tu marca</span><p>Una foto. La luz de la página sale de ella.</p></div></div>`;
+ else if(m.kind==='phrase')mark=`<div class="mark"><div class="chip" aria-hidden="true"></div><div><span class="lbl">Tu marca</span><p><q>${esc(m.value)}</q></p></div></div>`;
+ else if(m.kind==='link')mark=`<div class="mark"><div class="chip" aria-hidden="true"></div><div><span class="lbl">Tu marca</span><p class="mono" style="overflow-wrap:anywhere">${esc(m.value)}</p></div></div>`;
+ else mark=`<div class="mark"><div class="chip" aria-hidden="true"></div><div><span class="lbl">Tu marca</span><p>Un color: <span class="mono">${esc(m.value)}</span></p></div></div>`;
+ const mb=sizeMb();
+ return`<section class="card head" aria-label="Tu página">${mark}
+ <div class="grid2"><label class="fld"><span>Título de tu página</span><input type="text" data-bind="root:title" data-re="title" value="${esc(S.title)}"></label><label class="fld"><span>Contacto (para escribirte o pedir un retiro)</span><input type="text" data-bind="root:contact" value="${esc(S.contact)}" placeholder="correo o dirección"></label></div>
+ <div class="row"><button class="btn pri" data-act="view" data-v="preview">Cómo me ven</button><button class="btn" data-act="view" data-v="publish">Publicar</button><button class="btn" data-act="reset">Empezar de cero</button></div></section>
+ <div class="stack" aria-label="Secciones, en orden de lectura">${S.sections.map((s,i)=>(i?threadSvg:'')+secCard(s,i)).join('')}</div>
+ <section class="card stack" aria-label="Añadir una sección"><button class="btn" data-act="addMenu" aria-expanded="${S.addMenu}" data-fk="addMenu">+ Añadir sección</button>${S.addMenu?`<div class="menu">${Object.entries(TYPES).map(([k,t])=>`<button data-act="add" data-v="${k}"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${t.icon}</svg><b>${t.label}</b><small>${t.desc}</small></button>`).join('')}</div>`:''}</section>
+ ${layoutPanel()}
+ <section class="card stack" aria-label="Peso de tu mundo"><div class="row" style="justify-content:space-between"><span class="lbl">Peso del mundo</span><span class="mono">${fmt(mb)} MiB</span></div><div class="meter" role="img" aria-label="${fmt(mb)} MiB de 1024 MiB"><i style="width:${Math.max(1,mb/1024*100*40)}%"></i></div><p class="hint">Cada archivo debe pesar menos de 25 MiB y el sitio completo menos de 1 GB para los hostings gratuitos más comunes. La barra amplía la escala para que se vea.</p></section>`}
+
+function siteHtml(){
+ const m=S.mark;let hero='';
+ if(m.kind==='photo')hero=`<div class="hero">${ph(m.value,m.alt)}<h2>${esc(S.title)}</h2></div>`;
+ else if(m.kind==='phrase')hero=`<div class="hero"><div class="band"></div><h2>${esc(S.title)}</h2><blockquote>${esc(m.value)}</blockquote></div>`;
+ else hero=`<div class="hero"><div class="band"></div><h2>${esc(S.title)}</h2>${m.kind==='link'?`<p class="hint">Apunta a <span class="mono">${esc(m.value)}</span></p>`:''}</div>`;
+ const vis=S.sections.filter(s=>!s.hidden&&!(S.layout==='world'&&s.hide));
+ if(S.layout==='world')return`<div class="site">${hero}<div class="ssec"><p class="row"><a href="#plano" data-act="pvmode" data-v="plain">Ver versión sin juego</a></p>${vis.filter(s=>s.type==='text').map(secPub).join('')}<h3>El jardín</h3>${gameHtml()}</div></div>`;
+ ensurePlace();
+ const inner=vis.map(s=>`<div class="ssec" ${S.layout==='free'?`style="grid-column:${s.x+1}/span ${s.w};grid-row:${s.y+1}/span ${s.h}" data-free="1"`:''}>${secPub(s)}</div>`).join('');
+ return`<div class="site">${hero}<div class="${S.layout==='free'?'site-free':'stack'}">${inner}</div><p class="hint">Contacto: <span class="mono">${esc(S.contact||'sin contacto')}</span> · <a href="#plano" data-act="pvmode" data-v="plain">Versión llana</a></p></div>`}
+function secPub(s){const T=TYPES[s.type];let b='';
+ if(s.type==='text')b=mdLite(s.body);
+ if(s.type==='gallery')b=`<div class="gal">${s.items.map(it=>`<figure>${it.own==='other'?`<div class="card"><span class="hint">Obra de otra persona, vista en su sitio:</span><a href="${esc(it.source||'#')}" target="_blank" rel="noopener noreferrer">${esc(it.alt||'Ver la obra')}</a></div>`:ph(it.src,it.deco?'':it.alt)}<figcaption>${it.own==='other'?'Por referencia':esc(it.lic||'')}</figcaption></figure>`).join('')}</div>`;
+ if(s.type==='video')b=s.items.map((it,i)=>{const k=s.id+i,on=S.pv.loaded[k];return`<div class="vid"><div class="poster">${ph(it.poster||'myc',it.title)}${!on?`<button class="btn play pri" data-act="loadVideo" data-k="${k}">▶ ${it.mode==='link'?'Cargar y ver':'Reproducir'}</button>`:''}</div><strong>${esc(it.title||'Video')}</strong>${on?`<p class="hint" role="status">${it.mode==='link'?'Aquí se conectaría con el sitio del video, solo porque pulsaste.':'Aquí se reproduciría tu clip.'}</p>`:`<p class="hint">${it.mode==='link'?'Nada se carga hasta que lo pidas.':'Sin reproducción automática.'}</p>`}</div>`}).join('');
+ if(s.type==='links')b=`<ul class="list">${s.items.map(it=>`<li><a href="${/^https?:/.test(it.url||'')?esc(it.url):'#'}" target="_blank" rel="noopener noreferrer">${esc(it.label||it.url||'Enlace')}</a><span class="hint">${esc(it.rel||'')}${it.note?' · '+esc(it.note):''}</span></li>`).join('')}</ul>`;
+ if(s.type==='collection')b=`<ul class="list">${s.items.map(it=>`<li><strong>${esc(it.title)}</strong><span class="hint">${esc(it.kind)} · ${esc(it.by||'')} · ${esc(it.status||'')}</span>${it.note?`<span>${esc(it.note)}</span>`:''}</li>`).join('')}</ul>`;
+ if(s.type==='work')b=`<ul class="list">${s.items.map(it=>`<li><strong>${esc(it.title)}</strong><span class="hint">${esc(it.year||'')} · ${esc(it.tech||'')}</span><span>${esc(it.desc||'')}</span></li>`).join('')}</ul>`;
+ if(s.type==='offer')b=`<ul class="list">${s.items.map(offerLi).join('')}</ul>`;
+ return`<h3>${esc(s.title)}</h3>${b}`}
+function plainHtml(){
+ let h=`<div class="plain"><h1>${esc(S.title)}</h1><p>Contacto: ${esc(S.contact||'sin contacto')}</p><nav aria-label="Secciones"><ul>${S.sections.filter(s=>!s.hidden).map(s=>`<li>${esc(s.title)}</li>`).join('')}</ul></nav>`;
+ S.sections.filter(s=>!s.hidden).forEach(s=>{h+=`<h2>${esc(s.title)}</h2>`;
+  if(s.type==='text')h+=mdLite(s.body);
+  else if(s.type==='gallery')h+=`<ul>${s.items.map(it=>`<li>${it.own==='other'?`Obra de otra persona: <a href="${esc(it.source||'#')}">${esc(it.alt||'ver')}</a>`:esc(it.deco?'(imagen decorativa)':it.alt||'(sin descripción)')}</li>`).join('')}</ul>`;
+  else if(s.type==='video')h+=`<ul>${s.items.map(it=>`<li>${esc(it.title||'Video')} ${it.mode==='link'?`<a href="${esc(it.url||'#')}">ver en su sitio</a>`:'(clip propio)'}</li>`).join('')}</ul>`;
+  else if(s.type==='offer')h+=`<ul>${s.items.map(it=>`<li><b>${esc(it.title)}</b>, ${esc(it.kind)}, ${esc(it.price)}. ${esc(it.desc)} Contacto: ${esc(it.contact||'sin contacto')}</li>`).join('')}</ul>`;
+  else if(s.type==='links')h+=`<ul>${s.items.map(it=>`<li><a href="${esc(it.url||'#')}">${esc(it.label||it.url)}</a> ${esc(it.rel||'')}</li>`).join('')}</ul>`;
+  else if(s.type==='collection')h+=`<ul>${s.items.map(it=>`<li>${esc(it.title)}, de ${esc(it.by||'')} (${esc(it.kind)}, ${esc(it.status||'')})</li>`).join('')}</ul>`;
+  else h+=`<ul>${s.items.map(it=>`<li>${esc(it.title)} ${esc(it.year||'')}, ${esc(it.tech||'')}</li>`).join('')}</ul>`});
+ return h+'</div>'}
+
+function vPreview(){const is=issues(),bl=is.filter(i=>i.lvl==='block').length;
+ const photos=S.sections.filter(s=>!s.hidden&&s.type==='gallery').reduce((a,s)=>a+s.items.filter(i=>i.own!=='other').length,0);
+ return`<div class="row" style="justify-content:space-between"><button class="btn" data-act="view" data-v="build">← Volver al constructor</button><div class="seg" role="group" aria-label="Cómo mirarlo"><button data-act="pvmode" data-v="site" aria-pressed="${!S.pv.plain}">Visitante</button><button data-act="pvmode" data-v="plain" aria-pressed="${S.pv.plain}">Versión llana</button></div></div>
+ <h1 style="font-size:1.4rem">Cómo me ven</h1>
+ <div class="pv-grid"><aside class="stack" aria-label="Lo que saldrá"><div class="card stack"><span class="lbl">Saldrá esto</span><p><b>${S.sections.filter(s=>!s.hidden).length}</b> secciones · <b>${photos}</b> fotos tuyas</p><p class="hint">Lo ajeno va por enlace, nada se copia. Cada pieza pública se firma con tu faceta «${esc(S.title)}».</p><p class="hint">Cada texto, foto y enlace pasa a ser público y firmado: nadie puede decir que no lo publicaste tú.</p></div>
+ <div class="card stack"><span class="lbl">Revisión</span>${is.length?`<ul class="iss">${is.map(i=>`<li class="${i.lvl}"><b>${i.lvl==='block'?'Bloquea':i.lvl==='warn'?'Aviso':'Ojo'} · ${esc(i.t)}</b><span>${esc(i.d)}</span>${i.sec?`<button class="btn sm" data-act="goto" data-id="${i.sec}">Ir a resolverlo</button>`:''}</li>`).join('')}</ul>`:'<p class="okc">Nada que revisar.</p>'}</div>
+ <button class="btn pri" data-act="view" data-v="publish" ${bl?'disabled':''}>${bl?'Resuelve lo que bloquea':'Seguir a publicar'}</button></aside>
+ <div id="plano" tabindex="-1">${S.pv.plain?`<p class="hint">Así lo ve un lector de pantalla, una persona con JavaScript apagado o un feed. Mismo contenido, sin diseño.</p>${plainHtml()}`:siteHtml()}</div></div>`}
+
+const WORDS='ala brisa cobre duna eco fibra grano hongo isla junco kiwi lava musgo nube ocre pulso quinoa raíz savia tinta umbral vena yema zarza'.split(' ');
+function vPublish(){const p=S.pub,is=issues(),bl=is.filter(i=>i.lvl==='block').length;
+ const steps=['Revisar','Llave','Carpeta','Alojar'];
+ let h=`<div class="row"><button class="btn" data-act="view" data-v="build">← Volver</button></div><h1 style="font-size:1.4rem">Publicar</h1><ol class="steps" aria-label="Pasos">${steps.map((l,i)=>`<li ${p.step===i?'aria-current="step"':''}>${i+1} · ${l}</li>`).join('')}</ol>`;
+ if(p.step===0){h+=`<div class="card stack"><h2 class="lbl">Antes de firmar</h2>${bl?`<p class="errt">Hay ${bl} cosa(s) que bloquean la publicación.</p><ul class="iss">${is.filter(i=>i.lvl==='block').map(i=>`<li class="block"><b>${esc(i.t)}</b><span>${esc(i.d)}</span><button class="btn sm" data-act="goto" data-id="${i.sec}">Ir a resolverlo</button></li>`).join('')}</ul>`:`<p class="okc">Todo está en orden para firmar.</p><p class="hint">Ya viste «cómo me ven». Ahora tu página se vuelve pública y firmada.</p>`}<div class="row"><button class="btn pri" data-act="pubNext" ${bl?'disabled':''}>Continuar</button><button class="btn" data-act="view" data-v="preview">Ver cómo me ven</button></div></div>`}
+ if(p.step===1){h+=`<div class="card stack"><h2 class="lbl">Tu llave, recién ahora</h2><p>Hasta aquí no hizo falta. Para firmar necesitas una frase tuya: la app no puede recuperarla.</p>
+  ${!p.words?`<label class="fld"><span>Frase para abrir tu llave (mínimo 8 caracteres)</span><input type="password" data-bind="pub:pass" value="${esc(p.pass)}" autocomplete="new-password" id="pp1" data-fk="pp1"></label><label class="fld"><span>Repítela</span><input type="password" data-bind="pub:pass2" value="${esc(p.pass2)}" autocomplete="new-password"></label>${p.error?`<p class="errt" role="alert">${esc(p.error)}</p>`:''}${p.busy?'<p class="hint" role="status">Derivando la llave… en la app real tarda uno o dos segundos a propósito.</p>':''}<div class="row"><button class="btn pri" data-act="mkKey" ${p.busy?'disabled':''}>Crear mi llave</button></div>`
+  :`<p><b>Estas son tus 24 palabras de rescate.</b> Quien las tenga tiene tu llave.</p><div class="words" aria-label="Palabras de ejemplo">${p.words.map((w,i)=>`<span>${i+1}. ${w}</span>`).join('')}</div><p class="warnt">Palabras de ejemplo: no son una llave real.</p><p class="hint">La app generaría una hoja de rescate para imprimir, con estas palabras y las instrucciones.</p><label class="chk"><input type="checkbox" data-bind="pub:ack" data-re="1" ${p.ack?'checked':''}> <span>Ya las anoté en papel</span></label><div class="row"><button class="btn pri" data-act="pubNext" ${p.ack?'':'disabled'}>Firmar y armar la carpeta</button></div>`}</div>`}
+ if(p.step===2){const n=S.sections.filter(s=>!s.hidden).reduce((a,s)=>a+(s.type==='text'?1:s.items.length),0),ph0=S.sections.filter(s=>!s.hidden&&s.type==='gallery').reduce((a,s)=>a+s.items.filter(i=>i.own!=='other').length,0);
+  h+=`<div class="card stack"><h2 class="lbl">Tu mundo, firmado</h2><p class="okc">${n} piezas firmadas con tu faceta «${esc(S.title)}».</p><p class="hint">Es una carpeta de archivos estáticos. No lleva tu llave ni nada privado.</p>
+  <div class="tree" role="img" aria-label="Árbol de archivos de la carpeta pública">mi-mundo/
+├─ index.html${S.layout==='world'?'          (la página con el juego)':'          (tu página)'}
+├─ plano.html          (versión llana, siempre)
+├─ mundo.json          (qué es este mundo)
+├─ identity.json       (tus llaves vigentes)
+├─ feed.atom · feed.json
+├─ data/
+│  ├─ index.json
+│  └─ nodes/  ${n} archivos firmados
+├─ media/  ${ph0} imágenes (${fmt(sizeMb())} MiB)${S.layout==='world'?'\n├─ world/index.js      (el código del juego, como dato)':''}
+└─ LEEME.txt</div>
+  <div class="row"><button class="btn pri" data-act="download">Descargar mi mundo</button><button class="btn" data-act="pubNext">Siguiente: dónde alojarlo</button></div></div>`}
+ if(p.step===3){const sells=S.sections.some(s=>s.type==='offer'&&!s.hidden);
+  h+=`<div class="card stack"><h2 class="lbl">Dónde alojarlo</h2><p>Arrastra la carpeta a cualquier hosting de páginas estáticas. Tres opciones frecuentes:</p><div class="hosts">
+  <div class="card stack"><strong>Cloudflare Pages</strong><span class="hint">Gratis. Hasta 25 MiB por archivo y 20.000 archivos.</span>${sells?'<span class="okc">Sirve para tu mundo con productos.</span>':''}</div>
+  <div class="card stack"><strong>GitHub Pages</strong><span class="hint">Gratis. Sitio de hasta 1 GB.</span>${sells?'<span class="warnt">No admite sitios cuyo fin principal sea comercial. Con productos, mejor otro.</span>':''}</div>
+  <div class="card stack"><strong>Neocities</strong><span class="hint">Gratis hasta 1 GB, con tipos de archivo restringidos (según reseñas de terceros).</span></div></div>
+  <p class="hint">Después de subirla tu mundo existe en una dirección pública. Cualquiera puede seguirlo con un lector de feeds.</p>
+  ${sells?'<p class="hint">Si vendes, la ley de tu país te pide identificarte y dar información clara al comprador. Esto no es asesoría legal.</p>':''}<div class="row"><button class="btn" data-act="view" data-v="build">Volver al constructor</button></div></div>`}
+ return h}
+
+function vFeed(){
+ if(!S.sources.length)return`<h1 style="font-size:1.4rem">Feed</h1><div class="card stack"><p class="eyebrow">Sin fuentes todavía</p><p>El feed es lo que llega de afuera. Añade la dirección de un blog, una revista o cualquier sitio con feed, y aparecerán sus novedades, cada una con el porqué.</p><label class="fld"><span>Dirección de la fuente</span><input type="url" id="src0" data-bind="door:link" value="${esc(S.sel.link)}" placeholder="https://"></label><div class="row"><button class="btn pri" data-act="addSource">Añadir fuente de ejemplo</button></div><p class="hint">En esta demo cualquier dirección trae las mismas cinco novedades de ejemplo.</p></div>`;
+ const items=FEED.filter(f=>!S.retained.has(f.id));
+ return`<h1 style="font-size:1.4rem">Feed</h1><p class="hint">Edición de ejemplo · lente «Novedades de mis fuentes» · ${S.sources.length} fuente</p>${items.length?items.map(f=>`<article class="card feeditem"><h3>${esc(f.title)}</h3><p class="why">${esc(f.src)} · ${f.min} · lo trajo tu receta «Novedades de mis fuentes» porque añadiste esta fuente</p><div class="row"><button class="btn sm" data-act="retain" data-id="${f.id}" aria-expanded="${S.retainFor===f.id}">Retener</button></div>
+ ${S.retainFor===f.id?`<div class="stack" role="group" aria-label="¿A qué sección va?"><span class="lbl">¿A qué sección va?</span><div class="row">${S.sections.filter(s=>['collection','links','text'].includes(s.type)).map(s=>`<button class="btn sm" data-act="retainTo" data-id="${f.id}" data-sec="${s.id}">${esc(s.title)}</button>`).join('')}<button class="btn sm" data-act="retainTo" data-id="${f.id}" data-sec="">Solo a mi territorio, privado</button></div></div>`:''}</article>`).join(''):'<p class="hint">Retuviste todo lo de esta edición.</p>'}`}
+
+function render(){applyTokens();const app=$('#app');app.dataset.skin=S.skin;
+ let body='';
+ if(S.tab==='feed')body=vFeed();else if(S.view==='empty')body=vEmpty();else if(S.view==='build')body=vBuild();else if(S.view==='preview')body=vPreview();else body=vPublish();
+ app.innerHTML=chrome()+`<div class="body">${body}</div>`;
+ renderGuide();syncTools();
+ if(S.focus){const el=document.querySelector(`[data-fk="${S.focus}"]`);if(el&&!el.disabled){el.focus({preventScroll:false})}S.focus=null}}
+let tt;function say(m){S.toast=m;const t=$('#toast');if(t)t.textContent=m;clearTimeout(tt);tt=setTimeout(()=>{S.toast='';const t2=$('#toast');if(t2)t2.textContent=''},3800)}
+const dirty=()=>{S.unsaved++;const b=$('#bk');if(b)b.textContent=S.unsaved+' cambio'+(S.unsaved>1?'s':'')+' sin guardar en maleta'};
+
+/* ───── Guion ───── */
+const SCENES=[
+ {t:'El primer minuto',see:'Una pantalla casi vacía con una sola invitación: «Pon aquí lo primero». Cuatro puertas: foto, frase, enlace o color. Arriba, dos pestañas desde el principio, Territorio y Feed. No hay cuentas, ni formularios, ni palabras de rescate.',do:'Pulsa «Un color» y elige uno: mira cómo cambia la luz de la app mientras eliges, y cómo el color se corrige solo si no se leería bien. Luego prueba la foto.',inside:'Todavía no hay perfil guardado: el trabajo vive en una copia local del navegador (OPFS en la app real) y el indicador de arriba ya dice qué falta guardar en la maleta. La llave no existe todavía: se crea al publicar o al sellar.',setup(){S.mark=null;S.sections=[];S.view='empty';S.tab='terr';S.door=null;S.layout='stack';S.title='Mi territorio';S.contact='';S.key=false;S.pub={step:0,pass:'',pass2:'',words:null,ack:false,busy:false,error:''};S.sources=[];S.retained=new Set();S.unsaved=0}},
+ {t:'La página nace',see:'Tu marca queda arriba y la página se organiza a su alrededor: un título, una primera sección con la foto y una de presentación. La luz de la app sale del color de tu foto, con contraste garantizado.',do:'Cambia el título, escribe un contacto y abre «Presentación» para escribir. Fíjate en el peso del mundo, abajo.',inside:'Se crean world.json (marca, colores, disposición) y un nodo por contenido. Todo es privado hasta que lo muestres. La luz sale de una función pura: la misma marca da la misma luz, y el texto siempre cumple 4,5 a 1.',setup(){S.mark={kind:'photo',value:'spore',alt:'Una espora luminosa sobre un fondo oscuro'};S.title='Taller Micelio';S.contact='';S.layout='stack';S.sections=[mk('gallery','Mi primera foto',[{src:'spore',alt:'Una espora luminosa sobre un fondo oscuro',own:'mine',lic:'Todos los derechos reservados'}]),mk('text','Presentación',[],{body:'Escribe aquí quién eres y qué haces.'})];S.open=S.sections[1].id;S.view='build';S.tab='terr';S.unsaved=2}},
+ {t:'Añadir secciones',see:'Un menú de siete tipos, cada uno con su icono y una línea que dice para qué sirve: texto, galería, video, enlaces, colección, creaciones, servicios y productos. Entre las secciones, hilos de micelio.',do:'Añade una «Colección» y escribe un libro que te gustó. Reordena las secciones con las flechas ↑ y ↓: no hace falta arrastrar. Oculta una para ver que no sale.',inside:'Cada sección es una consulta con nombre sobre nodos; cada elemento es un nodo con su tipo. Reordenar cambia el orden de lectura, que es el que siguen el lector de pantalla y los feeds. Ocultar no borra: solo la deja fuera de lo público.',setup(){fullPreset();S.view='build';S.tab='terr';S.addMenu=true;S.unsaved=5}},
+ {t:'Fotos con su declaración',see:'Cada foto pide que cuentes qué se ve y de quién es. Una de ellas es de otra persona: no se copia, se muestra por enlace con su fuente. Las tuyas llevan la licencia que elijas.',do:'Borra el texto alternativo de la segunda foto y mira el aviso. Cambia la tercera a «Es mía» y mira qué cambia. Añade una foto de ejemplo.',inside:'Al entrar, la foto se gira, pierde la ubicación y los datos ocultos del EXIF, y se reduce y recodifica. La declaración «propia o ajena» no se verifica ni se vigila: es tuya. Lo ajeno nunca se copia a la carpeta pública.',setup(){fullPreset(true);S.view='build';S.tab='terr';S.open=S.sections[1].id;S.unsaved=5}},
+ {t:'Servicios y productos',see:'Tarjetas con nombre, descripción, precio escrito como texto y una sola forma de actuar: un contacto o un enlace externo. Un aviso lo dice claro: aquí solo se muestra.',do:'Edita el precio, cambia «Disponible» por «Agotado» y borra el contacto de una oferta para ver el aviso.',inside:'La app no procesa pagos, no cobra comisión y no guarda datos de compradores. La venta ocurre en el canal que ya tengas. La ley que alcanza (consumidor, datos personales) recae en quien vende, y la guía de publicar lo recuerda.',setup(){fullPreset();S.view='build';S.tab='terr';S.open=S.sections[4].id;S.unsaved=5}},
+ {t:'Colocar donde quieras',see:'Un lienzo con rejilla donde cada sección es una pieza que se arrastra o se mueve con el teclado. Cada pieza lleva un número: su orden de lectura.',do:'Arrastra una pieza, o enfócala con Tab y usa las flechas. Con Mayús y flechas izquierda o derecha cambias el ancho. Cambia a «Teléfono» y mira cómo cae a columna.',inside:'La posición es una pista visual guardada en layout; el orden es el dato. Por eso mover piezas no cambia lo que lee un lector de pantalla ni el orden del feed. En pantalla estrecha la colocación libre se ignora y manda el orden.',setup(){fullPreset();S.layout='free';S.sections.forEach(s=>{delete s.x});S.view='build';S.tab='terr';S.unsaved=7}},
+ {t:'Esconderlo en un juego',see:'Tu página es un jardín de micelio. El menú de servicios está escondido detrás de una semilla que brilla. Arriba, siempre visible, un enlace: «Ver versión sin juego».',do:'Mueve la espora con las flechas del teclado o con los botones hasta la semilla. Luego pulsa «Ver versión sin juego».',inside:'Es código propio de la persona (o de una plantilla, o hecho con su IA), ejecutado en una caja aislada: sin red, sin ver nada privado, solo lo que ya es público. El publicador genera siempre además una página llana desde los datos, para que nada dependa del juego.',setup(){fullPreset();S.layout='world';S.sections[4].hide=true;S.view='preview';S.tab='terr';S.pv.plain=false;S.unsaved=7}},
+ {t:'Cómo me ven',see:'Una vista previa de tu página tal como la verá un visitante, con la lista de lo que saldrá y una revisión: lo que bloquea, lo que avisa y lo que solo conviene saber.',do:'Aquí una foto no tiene descripción y bloquea. Pulsa «Ir a resolverlo», escribe la descripción, vuelve y mira cómo se libera el botón. Prueba «Versión llana».',inside:'Es el mismo plan de publicación, sin escribir nada. No pide la frase. Cada problema señala la pieza que lo causa. La versión llana es lo que ve un lector de pantalla, un navegador sin JavaScript o un feed.',setup(){fullPreset(true);S.view='preview';S.tab='terr';S.pv.plain=false;S.unsaved=7}},
+ {t:'Publicar y llevarlo',see:'Cuatro pasos en orden: revisar, crear la llave, armar la carpeta y alojarla. La llave aparece recién aquí, con 24 palabras de rescate y una hoja para imprimir.',do:'Sigue el recorrido: escribe una frase de al menos 8 caracteres, crea la llave y anota (de mentira) las palabras. Mira el árbol de la carpeta final.',inside:'La frase abre el llavero con una derivación lenta a propósito. Cada pieza pública se firma con tu faceta (Ed25519) y la firma va en la carpeta pública, no en tu perfil. La carpeta es estática: se arrastra a un hosting o se lleva en una USB.',setup(){fullPreset();S.view='publish';S.tab='terr';S.pub={step:0,pass:'',pass2:'',words:null,ack:false,busy:false,error:''};S.key=false;S.unsaved=7}},
+ {t:'El feed y retener',see:'La pestaña Feed trae novedades de tus fuentes, cada una con su porqué. Debajo de cada una, «Retener».',do:'Pulsa «Retener» en una novedad y elige a qué sección va. Vuelve a Territorio: aparece en esa sección con una marca «nuevo del feed».',inside:'Retener es hacer territorio: la persona decide qué pasa del feed (que caduca) a su territorio (que dura). Nada pasa solo. El feed es un módulo del perfil: sin él el territorio funciona igual.',setup(){fullPreset();S.sources=['https://raices.ejemplo.org/feed'];S.tab='feed';S.view='build';S.retained=new Set();S.retainFor=null;S.unsaved=5}},
+ {t:'Teléfono, teclado y piel',see:'La misma app a 360 píxeles de ancho. Debajo, los colores reales y el contraste medido. Con «Sobria» desaparecen los brillos, los hilos y las formas orgánicas.',do:'Pulsa «Teléfono 360», cambia a «Sobria» y «Claro». Recorre toda la app solo con Tab, Enter y las flechas.',inside:'Cada pantalla se diseña a la vez para 360 píxeles y escritorio. Los objetivos táctiles miden al menos 40 píxeles. Nada se anima solo y se respeta la preferencia de movimiento reducido. Reordenar y mover tienen alternativa sin arrastrar.',setup(){fullPreset();S.view='build';S.tab='terr';S.open=null;S.device='phone';S.unsaved=5}}];
+
+function renderGuide(){const sc=SCENES[S.scene];const g=$('#guide');
+ g.innerHTML=`<p class="lbl">Escena ${S.scene+1} de ${SCENES.length}</p><h2>${sc.t}</h2>
+ <div class="blk see"><span class="lbl">Lo que ves</span><p>${sc.see}</p></div>
+ <div class="blk do"><span class="lbl">Lo que haces</span><p>${sc.do}</p></div>
+ <div class="blk in"><span class="lbl">Por dentro</span><p>${sc.inside}</p></div>
+ <div class="nav2"><button class="btn" data-act="scene" data-fk="gp" data-v="${S.scene-1}" ${S.scene===0?'disabled':''}>← Anterior</button><button class="btn pri" data-act="scene" data-fk="gn" data-v="${S.scene+1}" ${S.scene===SCENES.length-1?'disabled':''}>Siguiente →</button></div>
+ ${S.scene===SCENES.length-1?skinPanel():''}`}
+function skinPanel(){const cs=getComputedStyle($('#app'));const g=cs.getPropertyValue('--bg').trim(),s=cs.getPropertyValue('--surf').trim();
+ const rows=[['Texto','--fg',g],['Texto atenuado','--mut',g],['Luz de la marca','--acc',g],['Texto sobre la luz','--acc-ink',cs.getPropertyValue('--acc').trim()]];
+ return`<div class="skinpanel"><span class="lbl">Colores y contraste, medidos ahora</span><div class="swatches">${rows.map(([l,v,bg])=>{const c=cs.getPropertyValue(v).trim();const r=/^#/.test(c)&&/^#/.test(bg)?contrast(c,bg):0;return`<div class="sw"><i style="background:${c}"></i><span>${l}</span><span class="r ${r>=4.5?'okc':''}">${r?fmt(r)+' a 1':'—'} ${r>=4.5?'cumple':''}</span></div>`}).join('')}</div><p class="hint">Se pide 4,5 a 1 en texto (WCAG 2.2 AA). El brillo y los hilos son decoración que se apaga con «Sobria» y no cambian la lectura.</p></div>`}
+function renderScenes(){$('#scenes').innerHTML=SCENES.map((s,i)=>`<button data-act="scene" data-fk="sc${i}" data-v="${i}" ${i===S.scene?'aria-current="step"':''}><b>${i+1}</b>${s.t}</button>`).join('')}
+function syncTools(){$$('[data-g]').forEach(b=>{const g=b.dataset.g;let on=false;if(g==='device')on=S.device===b.dataset.v;if(g==='skin')on=S.skin===b.dataset.v;if(g==='theme')on=(rootEl.dataset.theme||'auto')===b.dataset.v;b.setAttribute('aria-pressed',on)});
+ $('#lab').dataset.device=S.device;renderScenes()}
+function goScene(n,fk){S.scene=Math.max(0,Math.min(SCENES.length-1,n));SCENES[S.scene].setup();S.focus=fk||null;render();
+ const r=$('#app').getBoundingClientRect();if(r.top<0||r.top>innerHeight*.6)$('#lab').scrollIntoView({block:'start',behavior:reduce?'auto':'smooth'})}
+
+/* ───── Acciones ───── */
+function createWorld(){const d=S.door,s=S.sel;
+ if(d==='photo'){S.mark={kind:'photo',value:s.photo,alt:s.alt.trim()};S.sections=[mk('gallery','Mi primera foto',[{src:s.photo,alt:s.alt.trim(),own:s.own,source:s.source,lic:'Todos los derechos reservados'}]),mk('text','Presentación',[],{body:'Escribe aquí quién eres y qué haces.'})]}
+ if(d==='phrase'){S.mark={kind:'phrase',value:s.phrase.trim()};S.sections=[mk('text','Presentación',[],{body:''}),mk('gallery','Obra',[])]}
+ if(d==='link'){S.mark={kind:'link',value:s.link.trim()};S.sections=[mk('links','Lo que me inspira',[{label:s.link.trim(),url:s.link.trim(),rel:'Me inspiró',note:''}]),mk('text','Presentación',[],{body:''})]}
+ if(d==='color'){S.mark={kind:'color',value:s.color};S.sections=[mk('text','Presentación',[],{body:''}),mk('gallery','Obra',[])]}
+ S.title='Mi territorio';S.view='build';S.door=null;S.open=S.sections[0].id;S.unsaved=1;S.focus='tg-'+S.sections[0].id}
+function move(dx,dy){const g=S.game,nx=g.x+dx,ny=g.y+dy;
+ if(nx<0||ny<0||nx>=GW||ny>=GH){g.msg='Ahí termina el jardín.';return}
+ if(WALLS.has(nx+','+ny)){g.msg='Una maraña de micelio cierra el paso. Busca la abertura.';return}
+ g.x=nx;g.y=ny;g.msg=(nx===SEED.x&&ny===SEED.y)?'Tocaste la semilla. Se abre la carta del taller.':'Te mueves por el micelio.';if(nx===SEED.x&&ny===SEED.y)g.found=true;S.focus='garden'}
+
+document.addEventListener('click',e=>{
+ const gb=e.target.closest('[data-g]');
+ if(gb){const g=gb.dataset.g,v=gb.dataset.v;
+  if(g==='device')S.device=v;if(g==='skin')S.skin=v;
+  if(g==='theme'){if(v==='auto')delete rootEl.dataset.theme;else rootEl.dataset.theme=v}
+  render();return}
+ const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,id=el.dataset.id,v=el.dataset.v;
+ if(el.tagName==='A')e.preventDefault();
+ const keep=()=>{S.focus=el.dataset.fk||null};
+ switch(a){
+ case'scene':goScene(+v,el.closest('#scenes')?'sc'+v:(+v>S.scene?'gn':'gp'));return;
+ case'tab':S.tab=v;break;
+ case'door':S.door=S.door===v?null:(v||null);S.focus=v?'':'';if(v)S.focus=null;break;
+ case'selPhoto':S.sel.photo=v;break;
+ case'doorGo':createWorld();break;
+ case'view':S.view=v;S.tab='terr';if(v==='publish')S.pub.step=0;window.scrollTo&&null;break;
+ case'reset':SCENES[0].setup();S.scene=0;break;
+ case'open':S.open=S.open===id?null:id;S.focus='tg-'+id;break;
+ case'up':case'down':{const i=S.sections.findIndex(s=>s.id===id),j=a==='up'?i-1:i+1;if(j<0||j>=S.sections.length)return;[S.sections[i],S.sections[j]]=[S.sections[j],S.sections[i]];dirty();say(`«${S.sections[j].title}» ahora es la sección ${j+1} de ${S.sections.length}.`);S.focus=null;break}
+ case'hide':{const s=sec(id);s.hidden=!s.hidden;dirty();say(s.hidden?`«${s.title}» queda oculta: no saldrá.`:`«${s.title}» vuelve a mostrarse.`);break}
+ case'del':{const s=sec(id);S.sections=S.sections.filter(x=>x.id!==id);dirty();say(`Quitaste «${s.title}».`);break}
+ case'addMenu':S.addMenu=!S.addMenu;keep();break;
+ case'add':{const s=mk(v,TYPES[v].title,v==='text'||v==='gallery'||v==='video'?[]:[blank(v)]);S.sections.push(s);S.addMenu=false;S.open=s.id;dirty();say(`Añadiste «${s.title}».`);S.focus='tg-'+s.id;break}
+ case'pick':S.pick=S.pick===id?null:id;break;
+ case'addPhoto':{sec(id).items.push({src:v,alt:'',own:'mine',lic:'Todos los derechos reservados'});S.pick=null;dirty();say('Foto añadida. Falta contar qué se ve.');break}
+ case'addItem':sec(id).items.push(blank(sec(id).type));dirty();break;
+ case'delItem':sec(id).items.splice(+el.dataset.i,1);dirty();break;
+ case'addLinkVideo':sec(id).items.push({mode:'link',url:'',title:'',poster:'circ'});S.err[id]='';dirty();break;
+ case'addClip':{if(v==='big'){S.err[id]='Ese clip pesa 41 MiB y el máximo es 25 MiB. Para uno largo, enlázalo desde su sitio.';break}S.err[id]='';sec(id).items.push({mode:'file',name:'clip-taller.mp4',mb:18,title:'Clip del taller',poster:'shore'});dirty();say('Clip añadido tal cual, sin recomprimirlo.');break}
+ case'layout':S.layout=v;S.game.found=false;dirty();break;
+ case'goto':S.view='build';S.tab='terr';if(id){S.open=id;S.focus='tg-'+id}break;
+ case'pvmode':S.pv.plain=v==='plain';S.view='preview';break;
+ case'loadVideo':S.pv.loaded[el.dataset.k]=true;break;
+ case'mv':move(v==='l'?-1:v==='r'?1:0,v==='u'?-1:v==='d'?1:0);break;
+ case'cell':{const g=S.game,tx=+el.dataset.x,ty=+el.dataset.y;const dx=Math.sign(tx-g.x),dy=Math.sign(ty-g.y);if(dx&&Math.abs(tx-g.x)>=Math.abs(ty-g.y))move(dx,0);else if(dy)move(0,dy);break}
+ case'closeCart':S.game.found=false;S.game.msg='Cerraste la carta. El jardín sigue aquí.';keep();break;
+ case'pubNext':if(S.pub.step===0&&S.key)S.pub.step=2;else S.pub.step=Math.min(3,S.pub.step+1);break;
+ case'mkKey':{const p=S.pub;p.error='';if(p.pass.length<8){p.error='La frase necesita al menos 8 caracteres.';S.focus='pp1';break}if(p.pass!==p.pass2){p.error='Las dos frases no coinciden.';S.focus='pp1';break}
+  p.busy=true;render();setTimeout(()=>{p.busy=false;p.words=Array.from({length:24},(_,i)=>WORDS[(i*7+3)%WORDS.length]);S.key=true;render()},reduce?0:900);return}
+ case'download':say('En la app real se descarga la carpeta. Esta demo no descarga archivos.');break;
+ case'save':S.unsaved=0;say('Maleta guardada: mundo-2026-11-20.mundo (simulado).');break;
+ case'addSource':S.sources=['https://raices.ejemplo.org/feed'];say('Fuente añadida (ejemplo).');break;
+ case'retain':S.retainFor=S.retainFor===id?null:id;break;
+ case'retainTo':{const f=FEED.find(x=>x.id===id);const secId=el.dataset.sec;
+  if(secId){const s=sec(secId);if(s.type==='collection')s.items.push({kind:f.kind,title:f.title,by:f.by,status:'Quiero vivirlo',note:'Retenido del feed.'});
+   else if(s.type==='links')s.items.push({label:f.title,url:'https://raices.ejemplo.org/'+f.id,rel:'Para ver después',note:f.src});
+   else s.body=(s.body?s.body+'\n\n':'')+`> ${f.title}\n— ${f.src}`;
+   S.fresh[secId]=true;say(`Retenido en «${s.title}».`)}else say('Guardado en tu territorio, en privado.');
+  S.retained.add(id);S.retainFor=null;dirty();break}}
+ render();});
+
+document.addEventListener('input',e=>{const el=e.target.closest('[data-bind]');if(!el)return;
+ const [k,a,b,c]=el.dataset.bind.split(':');const val=el.type==='checkbox'?el.checked:el.value;
+ if(k==='root'){S[a]=val;dirty();if(el.dataset.re==='title'){const s=$('.brand strong');if(s)s.textContent=S.title||'Territorio'}}
+ else if(k==='sec'){sec(a)[b]=val;dirty()}
+ else if(k==='item'){const it=sec(a).items[+b];it[c]=val;dirty();
+  if(c==='alt'){const w=$(`[data-w="alt:${a}:${b}"]`);if(w)w.hidden=!!String(val).trim()||!!it.deco}
+  if(c==='source'){const w=$(`[data-w="src:${a}:${b}"]`);if(w)w.hidden=!!String(val).trim()}}
+ else if(k==='pub')S.pub[a]=val;
+ else if(k==='door'){S.sel[a]=val;const gb=$('[data-act="doorGo"]');if(gb)gb.disabled=!doorOk();if(el.dataset.live==='color'){const g=getComputedStyle(rootEl).getPropertyValue('--bg').trim();const ac=accentFor(hexHue(val),g,isDark()?7:4.5);$('#swatch').style.background=ac;$('#swr').textContent='contraste '+fmt(contrast(ac,g))+' a 1'}}});
+document.addEventListener('change',e=>{const el=e.target.closest('[data-bind]');if(!el||!el.dataset.re||el.dataset.re==='title')return;
+ const fk=el.id||null;
+ if(el.dataset.bind.startsWith('door:')||el.type==='radio'||el.type==='checkbox'||el.tagName==='SELECT'||el.dataset.re==='1'){render()}});
+/* La foto de ejemplo y el panel: re-render al cambiar la foto o el tipo de dueño, sin perder foco en los campos de texto */
+document.addEventListener('change',e=>{const el=e.target.closest('input[name="own0"]');if(el){S.sel.own=el.value;render()}});
+
+/* Teclado en el jardín y en el lienzo */
+document.addEventListener('keydown',e=>{
+ const gd=e.target.closest&&e.target.closest('#garden');
+ if(gd){const m={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]}[e.key];if(m){e.preventDefault();move(m[0],m[1]);render()}return}
+ const tile=e.target.closest&&e.target.closest('[data-tile]');
+ if(tile){const s=sec(tile.dataset.tile);const arrows={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(!arrows)return;e.preventDefault();
+  if(e.shiftKey){s.w=Math.max(2,Math.min(12-s.x,s.w+arrows[0]))}else{s.x=Math.max(0,Math.min(12-s.w,s.x+arrows[0]));s.y=Math.max(0,Math.min(5,s.y+arrows[1]))}
+  dirty();say(`«${s.title}» en columna ${s.x+1}, ancho ${s.w}. Su orden de lectura sigue siendo el ${S.sections.indexOf(s)+1}.`);
+  S.focus=null;const keepId=s.id;render();const t=$(`[data-tile="${keepId}"]`);t&&t.focus()}});
+
+/* Arrastrar piezas del lienzo */
+let drag=null;
+document.addEventListener('pointerdown',e=>{const t=e.target.closest('[data-tile]');if(!t)return;const c=$('#canvas');if(!c)return;const r=c.getBoundingClientRect();
+ drag={id:t.dataset.tile,cw:r.width/12,rh:46,sx:e.clientX,sy:e.clientY,s:sec(t.dataset.tile)};drag.ox=drag.s.x;drag.oy=drag.s.y;t.setPointerCapture(e.pointerId)});
+document.addEventListener('pointermove',e=>{if(!drag)return;const s=drag.s;const dx=Math.round((e.clientX-drag.sx)/drag.cw),dy=Math.round((e.clientY-drag.sy)/drag.rh);
+ s.x=Math.max(0,Math.min(12-s.w,drag.ox+dx));s.y=Math.max(0,Math.min(5,drag.oy+dy));const t=$(`[data-tile="${s.id}"]`);if(t){t.style.gridColumn=`${s.x+1}/span ${s.w}`;t.style.gridRow=`${s.y+1}/span ${s.h}`}});
+document.addEventListener('pointerup',()=>{if(drag){dirty();say(`Colocaste «${drag.s.title}». Su orden de lectura no cambió.`);drag=null}});
+
+/* Soltar un archivo en el lienzo vacío */
+document.addEventListener('dragover',e=>{const d=e.target.closest&&e.target.closest('#drop');if(d){e.preventDefault();d.classList.add('over')}});
+document.addEventListener('dragleave',e=>{const d=e.target.closest&&e.target.closest('#drop');if(d)d.classList.remove('over')});
+document.addEventListener('drop',e=>{const d=e.target.closest&&e.target.closest('#drop');if(d){e.preventDefault();S.door='photo';S.sel.alt='';render()}});
+
+matchMedia('(prefers-color-scheme: light)').addEventListener('change',()=>render());
+
+function blank(t){return t==='links'?{label:'',url:'',rel:RELS[0],note:''}:t==='collection'?{kind:'Libro',title:'',by:'',status:'Quiero vivirlo',note:''}:t==='work'?{title:'',year:'',tech:'',desc:''}:{kind:'Servicio',title:'',desc:'',price:'',contact:'',avail:'Disponible'}}
+
+goScene(0);
+})();
+</script>

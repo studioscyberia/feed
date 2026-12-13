@@ -817,7 +817,9 @@ describe('descubrimiento ampliado', () => {
     const error = { at: NOW, code: 'parse', detail: HTML_AFTER_OK };
     expect(report.sources).toEqual([{ source: source.id, transport: 'collector', newItems: 0, error }]);
     expect(transport.requests.map(({ url }) => url)).toEqual([PAGE]);
-    expect(await readSources(store)).toEqual([...sourcesBefore, other]);
+    // El almacén lista por ruta y las rutas llevan UUID v7 casi simultáneos: el orden entre las dos fuentes es azaroso.
+    const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
+    expect([...(await readSources(store))].sort(byId)).toEqual([...sourcesBefore, other].sort(byId));
     expect(await readSediment(store)).toEqual(before);
     expect(await readState(store, source.id)).toEqual({ ...state, lastRun: NOW, lastError: error });
   });
