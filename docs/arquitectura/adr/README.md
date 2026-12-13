@@ -33,3 +33,7 @@ Un ADR no se edita cuando la decisión cambia: se escribe uno nuevo que lo reemp
 | 0025 | Superficies e intenciones | D90 |
 | 0026 | Seguridad como método | D94, D96 |
 | 0027 | El territorio se trae hecho (extiende 0011 y 0022) | D102, D103, D104, D105 |
+| 0028 | Lectura de páginas sin feed: datos estructurados y lectura genérica (amplía 0007) | D115, D116 |
+| 0029 | La extensión ofrece a la app el sitio que la persona está viendo (concreta 0016) | D117 |
+| 0030 | Una segunda extensión genera la receta al señalar una entrada (continúa 0028) | D118 |
+| 0031 | La app le pide a la extensión que lea una página con el navegador de la persona (realiza 0016, continúa 0030) | D119 |

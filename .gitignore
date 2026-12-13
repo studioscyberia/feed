@@ -5,3 +5,7 @@ dist/
 coverage/
 .rz/
 .env*
+extension/.output/
+extension/.wxt/
+extension-recetas/.output/
+extension-recetas/.wxt/

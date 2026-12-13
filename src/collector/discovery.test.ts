@@ -14,6 +14,8 @@ import { RequestBudgetFailure } from './transport';
 const PAGE = 'https://ejemplo.test/blog/videos';
 const FEED = 'https://ejemplo.test/feed.xml';
 const NO_FEED = 'Esta dirección es una página web y no anuncia ningún feed.';
+// Con el recolector completo, una página sin feed se lee por su contenido; si tampoco hay entradas, el error lo dice.
+const NONE_FOUND = 'Esta dirección es una página web: no anuncia ningún feed y tampoco se encontraron entradas que leer en ella.';
 const HTML_AFTER_OK = 'Esta fuente devolvió una página web en lugar de su feed. Puede ser un aviso temporal: no se cambió nada.';
 const ROUTES = ['/feed/', '/rss', '/rss.xml', '/atom.xml', '/index.xml'].map((path) => new URL(path, PAGE).href);
 const wpEndpoint = (root: string) => `${root}wp/v2/posts?per_page=20&_embed=wp:featuredmedia&_fields=id,date_gmt,link,title,excerpt,content,_links,_embedded`;
@@ -168,7 +170,7 @@ describe('autodescubrimiento de feeds', () => {
       [FEED]: { body: page(rssLink(PAGE)) },
     });
 
-    expect(report.sources[0]).toMatchObject({ newItems: 0, error: { code: 'parse', detail: NO_FEED } });
+    expect(report.sources[0]).toMatchObject({ newItems: 0, error: { code: 'parse', detail: NONE_FOUND } });
     expect(await readSources(store)).toEqual([source]);
     expect(await readSediment(store)).toEqual([]);
     expect(transport.requests.map((r) => r.url)).toEqual([PAGE, FEED, ...ROUTES, WP]);
@@ -601,7 +603,7 @@ describe('descubrimiento ampliado', () => {
       [WP]: posts([post]),
     });
 
-    expect(report.sources[0]).toMatchObject({ newItems: 0, error: { detail: NO_FEED } });
+    expect(report.sources[0]).toMatchObject({ newItems: 0, error: { detail: NONE_FOUND } });
     expect(await readSources(store)).toEqual([source]);
     expect(transport.requests.map(({ url }) => url)).toEqual([PAGE, FEED, second, endpoint, ...ROUTES]);
   });
@@ -732,7 +734,7 @@ describe('descubrimiento ampliado', () => {
     'si WordPress no trae posts válidos, conserva la fuente y el error actual', async (body) => {
       const { store, source, report, transport } = await runPage({ [PAGE]: { body: page() }, [WP]: posts(body) });
 
-      expect(report.sources[0]).toMatchObject({ newItems: 0, error: { detail: NO_FEED } });
+      expect(report.sources[0]).toMatchObject({ newItems: 0, error: { detail: NONE_FOUND } });
       expect(await readSources(store)).toEqual([source]);
       expect(await readSediment(store)).toEqual([]);
       expect(transport.requests.map(({ url }) => url)).toEqual([PAGE, ...ROUTES, WP]);

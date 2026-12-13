@@ -18,6 +18,8 @@ export interface Recipe {
   receta: 1;
   pagina: string;
   titulo?: string;
+  /** `navegador`: la página se pinta con JavaScript y se lee con el navegador de la persona, por la extensión (ADR 0031). */
+  lectura?: 'navegador';
   entrada: string;
   campos: {
     titulo: string;
@@ -68,7 +70,7 @@ export function fieldParts(field: string): { selector: string; attribute?: strin
  * Texto visible de un elemento, sin serializar su HTML: recorre los nodos y para al juntar `max`
  * caracteres. Con entradas anidadas, cada lectura cuesta lo que se usa y no el documento entero.
  */
-function boundedText(root: HTMLElement, max: number): string {
+export function boundedText(root: HTMLElement, max: number): string {
   const parts: string[] = [];
   let length = 0;
   const stack: Node[] = [root];
@@ -89,7 +91,7 @@ function boundedText(root: HTMLElement, max: number): string {
   return parts.join('').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
-function countElements(root: HTMLElement, limit: number): number {
+export function countElements(root: HTMLElement, limit: number): number {
   let count = 0;
   const stack: Node[] = [root];
   while (stack.length && count <= limit) {
@@ -111,7 +113,7 @@ function fieldReader(field: string | undefined, maxChars: number): (entry: HTMLE
   };
 }
 
-function publicationDate(value: string): string | undefined {
+export function publicationDate(value: string): string | undefined {
   // Comprueba el día antes de convertir la hora, porque Date acepta días inexistentes.
   const calendar = /^(\d{4}-\d{2}-\d{2})(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$)/i.exec(value)?.[1];
   if (!calendar) return undefined;

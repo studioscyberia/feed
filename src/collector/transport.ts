@@ -5,7 +5,6 @@
  * registro de salidas si se le pasa uno.
  */
 import type { FetchRequest, FetchResponse, Transport, TransportError } from '../contracts';
-import { t } from '../app/i18n';
 
 export interface FetchRequestWithRedirect extends FetchRequest {
   /** Devuelve la primera respuesta, sin pedir el destino de una redirección. */
@@ -45,10 +44,9 @@ export class LocalCollectorTransport implements Transport {
   }
 
   async fetch(req: FetchRequestWithRedirect): Promise<FetchResponse> {
-    if (req.redirect === 'manual') {
-      throw new TransportFailure({ code: 'blocked', url: req.url, message: t('feed.recipe.error.web-redirect') });
-    }
     const q = new URLSearchParams({ url: req.url, maxBytes: String(req.maxBytes), timeoutMs: String(req.timeoutMs) });
+    // El recolector local no sigue la redirección: devuelve su `Location` y quien pidió decide (robots.txt, mismo sitio).
+    if (req.redirect === 'manual') q.set('redirect', 'manual');
     if (req.conditional?.etag) q.set('etag', req.conditional.etag);
     if (req.conditional?.lastModified) q.set('lastModified', req.conditional.lastModified);
     const host = safeHost(req.url);
@@ -73,6 +71,8 @@ export class LocalCollectorTransport implements Transport {
     const headers: Record<string, string> = {};
     const etag = dec('x-rz-etag');
     const lm = dec('x-rz-last-modified');
+    const location = dec('x-rz-location');
+    if (location) headers.location = location;
     if (etag) headers.etag = etag;
     if (lm) headers['last-modified'] = lm;
     return {
