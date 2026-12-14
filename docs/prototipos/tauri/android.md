@@ -69,7 +69,7 @@ Se llena en el teléfono. Hoy todo está **sin probar** salvo la primera fila: e
 
 ## La piel «Micelio» en el teléfono
 
-**Este APK no la trae.** Sale de la rama de este plan, que parte de `main`, y la piel (D120 y D121, PR #8) todavía no está unida. Verás la interfaz clara y neutra de antes. Sirve para probar lo que importa de X18a (instalar, agregar una fuente, retener, reabrir), no el aspecto. Cuando el PR #8 se una, se construye un APK nuevo con la piel.
+**El primer APK (corrida 49175790374) no la trae**: se construyó antes de que se uniera el PR #8 y muestra la interfaz clara y neutra de antes. El PR #8 (D120 y D121) se unió a `main` el 14 de diciembre de 2026 y esta rama ya lo incluye, así que **el APK nuevo sí la trae** (el número de su corrida está en el PR #12). Usa el nuevo: prueba lo mismo de X18a y además el aspecto.
 
 Lo que pide medirse entonces, con el vidrio «Soplado» (el estilo de fábrica):
 

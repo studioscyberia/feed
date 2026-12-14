@@ -93,6 +93,8 @@ La libertad de la capa 3 tiene un precio: un menú escondido en un juego no lo a
 
 **Resuelto** como dirección. Es la **piel de fábrica**, un dato reemplazable (D71), no un canon: quien quiera otra la cambia.
 
+**Estado (2026-12-13):** la piel de fábrica de la **app** es «Micelio» (D120, `src/world/skin.ts`, `src/app/app.css` y `src/app/skin.css`): una placa de circuito atravesada por micelio y con células, oscura y viva, derivada del color de la persona, con tipografías empaquetadas y modo sobrio. La **página publicada** todavía no la usa; llevarla allí sería una decisión nueva (ver «Abierto» en el registro de D120).
+
 - **Materiales:** fondos oscuros, luz bioluminiscente (verdes, violetas, cianes), etiquetas en monoespaciada, trazos de circuito en los bordes, membranas y formas orgánicas hechas con SVG, y hilos de **micelio** que unen las secciones (un rizoma literal).
 - **Límites no negociables:** contraste 4,5 a 1 en el texto (`deriveTokens` ya lo garantiza y se amplía a pieles), nada animado que arranque solo (D38), respeto de `prefers-reduced-motion`, y un modo sobrio sin brillos. El brillo y el pulso son decoración que se apaga; el texto nunca depende de ellos.
 - `DesignTokens` crece con una `skin` opcional (formas, trazos, brillo). La marca (color, foto o frase) sigue derivando la luz del tema, como D77.

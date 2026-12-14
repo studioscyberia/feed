@@ -128,5 +128,5 @@ Al terminar, escribe la nota de traspaso en docs/plan/estado/X18a.md, con la pru
 
 1. Con X18a cerrado, el usuario decide si sigue con X18b (recomendado) o se detiene ahí. También decide aquí **las tiendas y las puertas** (A13): con lo que X18a enseñe sobre instalar a mano.
 2. El encargo de X18b se escribe al cerrar X18a, con el acuerdo de `ExtensionOffer` ya abierto.
-   - **La piel en el teléfono.** Cuando el PR #8 esté en `main`, se construye un APK nuevo y se corre la comprobación de `../prototipos/tauri/android.md`, sección «La piel Micelio en el teléfono». Si el desplazamiento se traba, el arreglo es de la piel (menos desenfoque en pantallas pequeñas), no del plugin móvil; se le pide al hilo de la piel y se registra.
+   - **La piel en el teléfono.** El PR #8 se unió a `main` el 14 de diciembre de 2026 y el APK nuevo ya lo incluye; se corre la comprobación de `../prototipos/tauri/android.md`, sección «La piel Micelio en el teléfono». Si el desplazamiento se traba, el arreglo es de la piel (menos desenfoque en pantallas pequeñas), no del plugin móvil; se le pide al hilo de la piel y se registra.
 3. Si X18b o X18c chocan con algo que Tauri no deja hacer, se le propone al usuario el plan B de `../movil.md`, sección 5.F (Capacitor), con el costo de cambiar a la vista.
