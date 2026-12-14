@@ -24,6 +24,7 @@ Un trabajo manual de la integración continua (CI, la comprobación automática 
 |---|---|
 | Primera | Falló sin llegar a compilar nada de Android: Maven Central contestó `429 Too Many Requests` al resolver `kotlin-gradle-plugin`. Era la red, no el código. Se añadió caché de Gradle y de Cargo y hasta tres intentos. |
 | Segunda (13-dic-2026) | **Construyó el APK**, a la primera, sin usar los reintentos. El APK pesa 177 404 123 bytes (unos 169 MiB) y el archivo descargable, comprimido, 48 961 000 bytes (unos 47 MiB). Es de depuración: «unoptimized + debuginfo» en el registro. La versión de salida será mucho más chica, pero no se midió. |
+| Tercera (14-dic-2026), **con la piel Micelio** | Construyó el APK (corrida `49405832947`, rama con `main` ya unido al PR #8). Pesa 177 597 259 bytes, unos 193 KB más que el primero, que cuadra con las cuatro tipografías (153 KB) y los dibujos de la piel; es un indicio, no una prueba de que esté dentro. Archivo descargable de 49 146 596 bytes (unos 47 MiB). **Este es el que hay que instalar.** |
 
 ## Instalarlo en un Redmi
 
