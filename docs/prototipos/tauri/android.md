@@ -67,6 +67,22 @@ Se llena en el teléfono. Hoy todo está **sin probar** salvo la primera fila: e
 
 **Qué teléfono es.** Dijiste «Redmi 16»; confírmame el modelo exacto y la versión de Android (*Ajustes → Acerca del teléfono*). El plazo de las recetas se anota con ese dato.
 
+## La piel «Micelio» en el teléfono
+
+**Este APK no la trae.** Sale de la rama de este plan, que parte de `main`, y la piel (D120 y D121, PR #8) todavía no está unida. Verás la interfaz clara y neutra de antes. Sirve para probar lo que importa de X18a (instalar, agregar una fuente, retener, reabrir), no el aspecto. Cuando el PR #8 se una, se construye un APK nuevo con la piel.
+
+Lo que pide medirse entonces, con el vidrio «Soplado» (el estilo de fábrica):
+
+| Qué | Resultado | Cómo se mira |
+|---|---|---|
+| El desplazamiento no se traba | Sin probar | Baja y sube por una edición de unas 20 tarjetas. Luego pulsa «Modo sobrio» y repite: si solo se traba con la piel, el culpable es el desenfoque del vidrio |
+| La batería no se come | Sin probar | Cinco minutos de uso con la pantalla encendida; compara el porcentaje con y sin «Modo sobrio». Es una pista, no una medición |
+| Se lee a pleno sol | Sin probar | Sal a una ventana o al exterior: el violeta sobre negro se ve distinto con la pantalla al máximo |
+| «Modo sobrio» se enciende solo con «Quitar animaciones» de Android | Sin probar | D120 dice que sí (menos movimiento). Está por comprobar que el WebView del Redmi lo pasa a la página |
+| Los mandos del panel «Piel» sobreviven a cerrar la app | Sin probar | D121 dice que **no** se guardan. Android cierra apps con frecuencia, así que en el teléfono se pierde más a menudo que en una pestaña |
+
+**Qué sé del costo (leído en el código del PR #8, no medido).** `skin.css` usa `backdrop-filter` en 8 sitios y `blur()` en 5: el desenfoque de lo que hay detrás de cada tarjeta es lo más caro de dibujar en un teléfono de gama media. En cambio no tiene animaciones propias, así que no mueve nada por su cuenta (importa por el peligro de Hipnosis y por la batería). Las cuatro tipografías pesan unos 150 KB en total.
+
 ## El plazo de las recetas en el teléfono (D112)
 
 D112 fijó 5 s para extraer una receta, medido en un PC. La guía para medirlo en un teléfono está en `docs/prototipos/medicion-plazo-recetas.md` del PR #7 (todavía sin unir a `main`). Hacen falta dos cosas que hoy no están aquí: esa guía y una receta sobre una página con listas enormes. **Queda pendiente** para cuando se una el PR #7 o cuando el usuario pida otra vía. No se cierra el pendiente de D112 con X18a hasta entonces.

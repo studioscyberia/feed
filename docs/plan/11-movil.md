@@ -18,6 +18,7 @@ Cuatro partes: qué se mueve, las fichas por peldaño, quién posee qué y el en
 |---|---|---|
 | X18 de `06-prototipos.md` se parte en cinco | X18a a X18e | D122 elige el camino; cada peldaño se puede usar y se puede dejar ahí |
 | Se **retoma** una medición pendiente | D112 (plazo de 5 s medido en un PC) → X18a | Hay un método escrito (`../prototipos/medicion-plazo-recetas.md`, PR #7) y falta un teléfono |
+| Se **añade** una comprobación | La piel «Micelio» (D120, D121, PR #8) en el teléfono | Alejandro la quiere también en el móvil (14 de diciembre de 2026). Es la misma app de Svelte, así que llega sola cuando el PR #8 se una a `main`; aquí solo se mide cómo se porta en un Redmi. No se edita `src/app/skin.css` desde este carril |
 | **Sin cambio** | M1 a M4, el giro del territorio, la fase de red | La app móvil corre al lado; no bloquea ningún hito |
 
 Un peldaño pasa **solo si cumple su criterio** (regla 3 de `06-prototipos.md`): si agota su límite, la respuesta es «todavía no» y se le dice al usuario con opciones. Ninguna ficha de aquí abre iPhone, tiendas ni un navegador completo.
@@ -127,4 +128,5 @@ Al terminar, escribe la nota de traspaso en docs/plan/estado/X18a.md, con la pru
 
 1. Con X18a cerrado, el usuario decide si sigue con X18b (recomendado) o se detiene ahí. También decide aquí **las tiendas y las puertas** (A13): con lo que X18a enseñe sobre instalar a mano.
 2. El encargo de X18b se escribe al cerrar X18a, con el acuerdo de `ExtensionOffer` ya abierto.
+   - **La piel en el teléfono.** Cuando el PR #8 esté en `main`, se construye un APK nuevo y se corre la comprobación de `../prototipos/tauri/android.md`, sección «La piel Micelio en el teléfono». Si el desplazamiento se traba, el arreglo es de la piel (menos desenfoque en pantallas pequeñas), no del plugin móvil; se le pide al hilo de la piel y se registra.
 3. Si X18b o X18c chocan con algo que Tauri no deja hacer, se le propone al usuario el plan B de `../movil.md`, sección 5.F (Capacitor), con el costo de cambiar a la vista.
