@@ -109,9 +109,9 @@
 </section>
 
 <style>
-  .preview { width: 100%; height: 26rem; border: 2px solid var(--muted); border-radius: 0.6rem; background: #fff; }
+  /* La vista previa es la página publicada, que lleva sus propios colores claros. */
+  .preview { width: 100%; height: 26rem; border: 1px solid var(--edge); border-radius: 0.25rem 0.9rem 0.25rem 0.9rem; background: #fff; }
   .files { columns: 2 14rem; padding-left: 1.2rem; }
   .count { font-size: 1.1rem; }
-  .ok { font-weight: 600; }
-  .panel { padding: 1rem; border: 2px solid var(--muted); border-radius: 0.6rem; }
+  .panel { padding: 1rem; border: 1px solid var(--line); border-radius: 0.25rem 0.9rem 0.25rem 0.9rem; background: var(--surf); }
 </style>

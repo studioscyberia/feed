@@ -23,6 +23,7 @@
 </p>
 
 <style>
-  .why { margin: 0.4rem 0 0; font-size: 0.92rem; color: var(--muted); }
-  .label { font-weight: 700; color: var(--ink); }
+  /* Una línea de datos: una regla del color de la luz a la izquierda, como el hilo del que viene. */
+  .why { margin: 0.7rem 0 0.4rem; padding-left: 0.75rem; border-left: 2px solid color-mix(in srgb, var(--light) 55%, transparent); font: 400 0.8125rem/1.55 var(--mono); color: var(--muted); }
+  .label { font-weight: 500; color: var(--light); }
 </style>

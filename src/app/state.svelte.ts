@@ -2,18 +2,32 @@
  * Estado de la app. Tauri conserva el perfil local y el navegador lo mantiene en memoria.
  * Todo lo que importa vive en la sesión del perfil; aquí solo está lo que la pantalla necesita.
  */
-import type { BackupStatus, Mark, WorldManifest } from '../contracts';
+import type { BackupStatus, WorldManifest } from '../contracts';
 import { makeExtensionRenderer } from '../bridge/extension-renderer';
 import { LocalCollectorTransport } from '../collector/transport';
 import { TauriTransport } from '../collector/tauri-transport';
 import { openFeedProfile, type ProfileSession } from '../profile/session';
-import { deriveTokens, DEFAULT_COLOR } from '../world/tokens';
+import { DEFAULT_SKIN, deriveSkin, type Skin } from '../world/skin';
 import { ProfileBlockedError, errorDetail, openAutosavedFeed, type AutosaveNotice } from './autosave';
 import { holdProfileLock, keepStorage, opfsAvailable, opfsProfileFiles, saveOnPageHide } from './opfs-autosave';
 import { t } from './i18n';
 
 export type View = 'feed' | 'territory' | 'publish';
 export type FeedMode = 'list' | 'edition';
+
+/**
+ * La piel se puede modular (D121): cuatro mandos independientes que no tocan datos, solo cómo se ve la app.
+ * El estilo es la forma y el material de las tarjetas; el vidrio, cuánto dejan ver del fondo; la textura, cuántos
+ * adornos de placa y micelio hay; la vista, cómo se reparte la pantalla.
+ */
+export type Estilo = 'soplado' | 'bordado' | 'facetado';
+export type Vidrio = 'solido' | 'medio' | 'claro';
+export type Textura = 'viva' | 'tenue';
+export type Vista = 'carril' | 'columna';
+
+/** ¿El sistema pide menos movimiento o más contraste? Entonces la app arranca en modo sobrio. */
+const prefersCalm = (): boolean =>
+  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce), (prefers-contrast: more)').matches;
 
 export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 export const transport = inTauri ? new TauriTransport() : new LocalCollectorTransport('');
@@ -33,7 +47,15 @@ class AppState {
   /** Las 24 palabras, solo justo después de crear el perfil. */
   words = $state<string[] | null>(null);
   flash = $state<string | null>(null);
-  colors = $state(deriveTokens({ kind: 'color', value: DEFAULT_COLOR } as Mark).colors);
+  /** La piel de la app, derivada del color de la persona (D120). De fábrica, el violeta de la placa. */
+  skin = $state<Skin>(DEFAULT_SKIN);
+  /** Modo sobrio: sin brillos, hilos ni placas. Solo vale mientras la pestaña está abierta (D63). */
+  sober = $state(prefersCalm());
+  /** Los mandos de la piel. Como el modo sobrio, solo valen mientras la pestaña está abierta (D63). */
+  estilo = $state<Estilo>('soplado');
+  vidrio = $state<Vidrio>('medio');
+  textura = $state<Textura>('viva');
+  vista = $state<Vista>('carril');
   title = $state('');
   persistent = $state(false);
   profileNotice = $state<string | null>(null);
@@ -51,6 +73,11 @@ class AppState {
     void this.tick;
     return this.session?.signer != null;
   });
+
+  /** Vista previa en vivo mientras se elige el color, antes de que exista el perfil. */
+  previewColor(value: string): void {
+    this.skin = deriveSkin({ kind: 'color', value });
+  }
 
   bump(): void {
     this.tick += 1;
@@ -126,7 +153,7 @@ class AppState {
     const raw = await session.store.read('world/world.json');
     if (raw) {
       const world = JSON.parse(new TextDecoder().decode(raw)) as WorldManifest;
-      this.colors = world.tokens.colors;
+      this.skin = deriveSkin(world.mark);
       this.title = world.tokens.title ?? '';
     }
     this.bump();
@@ -137,7 +164,7 @@ class AppState {
     this.session = null;
     this.words = null;
     this.flash = null;
-    this.colors = deriveTokens({ kind: 'color', value: DEFAULT_COLOR }).colors;
+    this.skin = DEFAULT_SKIN;
     this.title = '';
     this.bump();
   }

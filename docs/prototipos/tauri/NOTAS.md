@@ -70,3 +70,22 @@ Node pudo leer `https://index.crates.io/config.json` con respuesta 200, pero el 
 - Falta guardar una maleta y abrir la última guardada dentro de Tauri.
 - Falta construir y correr el APK en un emulador.
 - No se abrió una app gráfica ni un emulador, según las instrucciones del prototipo.
+
+## Verificación en Linux (2026-11-30)
+
+Se repitió la verificación en un contenedor Linux (Ubuntu 24.04, Rust 1.97, Node 22) porque en tu equipo el bloqueo fue de entorno (TLS de Cargo y SDK de Android vacío), no del código.
+
+| Comando | Resultado |
+| --- | --- |
+| Paquetes del sistema (`libwebkit2gtk-4.1-dev`, `build-essential`, `libxdo-dev`, `libssl-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`) | Hacen falta antes de compilar: sin ellos `cargo check` falla en `gdk-sys` por no encontrar `gdk-3.0`. |
+| `cargo check --locked` (desde `src-tauri`) | **Compila.** 0 errores; el lockfile es coherente. |
+| `pnpm tauri build --debug --no-bundle` | **Compila y enlaza** `src-tauri/target/debug/feed-rizomatico-prototipo` (unos 255 MB en depuración; no es el tamaño de un instalador). |
+| Ejecutar el binario con una pantalla virtual (Xvfb) y captura | **Abre y dibuja la app**: cabecera «Feed», «Mi feed», el formulario «Agregar una fuente» y «Mis fuentes» vacío. Ventana de 800 × 600 como en `tauri.conf.json`. |
+
+Lo que sigue **sin probar** (no se puede desde un contenedor sin entorno gráfico real ni red abierta):
+
+- Traer un feed real desde la app empaquetada. En el contenedor la red sale por un proxy con su propia autoridad de certificados, que el plugin HTTP (rustls con raíces propias) no reconoce, así que un fallo allí no diría nada del código.
+- Guardar una maleta en `$APPDATA/maletas` y abrir la última.
+- Windows (`.exe`) y Android (APK + emulador): solo se comprobó Linux.
+
+Conclusión: el bloqueo de «nunca se compiló» era del equipo, no del proyecto. Lo que falta es ejecución con red real, que necesita tu máquina o una ejecución de CI en Windows.

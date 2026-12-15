@@ -85,12 +85,12 @@
 
 <style>
   .list { display: grid; gap: 1rem; }
-  .item { padding: 1rem; border: 2px solid var(--muted); border-radius: 0.6rem; }
-  .item h2 { margin: 0 0 0.4rem; font: 700 1.15rem var(--display); }
-  blockquote { margin: 0.4rem 0; padding-left: 1rem; border-left: 4px solid var(--accent); white-space: pre-line; }
-  .state { font-weight: 600; color: var(--muted); margin: 0.4rem 0; }
+  .item { padding: 1.1rem 1.25rem; border: 1px solid var(--line); border-radius: 0.25rem 1.1rem 0.25rem 1.1rem; background: var(--surf); }
+  .item h2 { margin: 0 0 0.4rem; font: 700 1.2rem var(--display); }
+  blockquote { margin: 0.4rem 0; padding-left: 1rem; border-left: 2px solid var(--light); white-space: pre-line; }
+  .state { font: 500 0.8125rem var(--mono); color: var(--muted); margin: 0.4rem 0; }
   .state.public { color: var(--ink); }
-  .state.public::before { content: '● '; color: var(--accent); }
+  .state.public::before { content: '\25CF  '; color: var(--light); }
   .meta { margin: 0.3rem 0; }
-  .confirm { padding: 0.8rem 1rem; border: 2px solid var(--accent); border-radius: 0.5rem; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  .confirm { padding: 0.8rem 1rem; border: 1px solid var(--accent); border-radius: 0.25rem 0.9rem 0.25rem 0.9rem; background: color-mix(in srgb, var(--accent) 8%, var(--surf)); }
 </style>

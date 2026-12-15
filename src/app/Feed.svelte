@@ -349,11 +349,13 @@
   {@const age = date ? timeAgo(date, now) : ''}
   {@const seconds = item.extra?.durationSeconds}
   {@const duration = typeof seconds === 'number' ? formatDuration(seconds) : ''}
-  <li class="entry" class:illustrated={thumbnail}>
+  <li class="entry rz-board" class:illustrated={thumbnail}>
+    <span class="rz-glass" aria-hidden="true"></span>
+    <span class="rz-tag" aria-hidden="true"></span>
     {#if thumbnail}
       <!-- Amenaza 12: el servidor de la imagen ve la IP al cargarla.
            La carga diferida espera a que se acerque a la vista y no-referrer omite la página de origen. -->
-      <img class="thumbnail" src={thumbnail.url} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
+      <span class="rz-view"><img class="thumbnail" src={thumbnail.url} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" /></span>
     {/if}
     <div class="entry-content">
       {#if key === undefined}
@@ -383,10 +385,13 @@
   </li>
 {/snippet}
 
-<section aria-labelledby="feed-title" class="stack">
+<section aria-labelledby="feed-title" class="stack rz-page">
+  <div class="rz-hero" aria-hidden="true"></div>
   <h1 id="feed-title">{t('feed.title')}</h1>
 
-  <details class="panel" open={states.length === 0 || offer !== null || recipeText !== ''}>
+  <div class="rz-shell">
+  <div class="rz-rail">
+  <details class="panel rz-pane" open={states.length === 0 || offer !== null || recipeText !== ''}>
     <summary>{t('feed.add.title')}</summary>
     <form onsubmit={submit} class="stack">
       <div class="field">
@@ -425,7 +430,7 @@
     {#if problem}<p class="error" role="alert">{problem}</p>{/if}
   </div>
 
-  <section aria-labelledby="sources-title">
+  <section aria-labelledby="sources-title" class="rz-pane">
     <div class="row between">
       <h2 id="sources-title" tabindex="-1" bind:this={sourcesTitle}>{t('feed.sources.title')}</h2>
       {#if states.length}<button disabled={busy} onclick={refreshAll}>{busyAction === 'collect' ? t('feed.refresh.busy') : t('feed.refresh')}</button>{/if}
@@ -435,7 +440,7 @@
     {:else}
       <ul class="plain">
         {#each states as s (s.source.id)}
-          <li class="source-row">
+          <li class="source-row" data-state={s.lastError ? 'error' : s.lastOk ? 'ok' : 'new'}>
             <div class="row between">
               <div>
                 <strong id={`source-title-${s.source.id}`}>{s.source.title}</strong>
@@ -467,16 +472,18 @@
     {/if}
   </section>
 
-  <div class="row feed-controls" role="group" aria-label={t('feed.mode.label')}>
+  <div class="row feed-controls rz-mode" role="group" aria-label={t('feed.mode.label')}>
     <button type="button" aria-pressed={app.feedMode === 'list'} onclick={(event) => selectMode('list', event.currentTarget)}>{t('feed.mode.list')}</button>
     <button type="button" aria-pressed={app.feedMode === 'edition'} onclick={(event) => selectMode('edition', event.currentTarget)}>{t('feed.mode.edition')}</button>
   </div>
+  </div>
 
+  <div class="rz-stream">
   <section bind:this={listSection} aria-labelledby={app.feedMode === 'list' ? 'list-title' : 'edition-title'}>
     {#if app.feedMode === 'list'}
       <h2 id="list-title" class="visually-hidden" tabindex="-1">{t('feed.mode.list')}</h2>
       {#if activeSources.length}
-        <div class="row feed-controls" role="group" aria-label={t('feed.sources.title')}>
+        <div class="row feed-controls rz-chips" role="group" aria-label={t('feed.sources.title')}>
           <button type="button" aria-pressed={!sourceId} onclick={(event) => selectSource(undefined, event.currentTarget)}>{t('feed.list.all')}</button>
           {#each activeSources as { source } (source.id)}
             <button type="button" aria-pressed={sourceId === source.id} title={source.title} onclick={(event) => selectSource(source.id, event.currentTarget)}>
@@ -505,7 +512,7 @@
         {#if list.entries.length === 0}
           <p class="hint">{states.length === 0 ? t('feed.edition.empty') : t('feed.edition.allretained')}</p>
         {:else}
-          <ol class="plain editions">
+          <ol class="plain editions rz-trail">
             {#each list.entries as item (listKey(item))}
               {@render card(item, undefined, listKey(item))}
             {/each}
@@ -519,7 +526,7 @@
       {#if lensEntries.length === 0}
         <p class="hint">{states.length === 0 ? t('feed.edition.empty') : t('feed.edition.allretained')}</p>
       {/if}
-      <ol class="plain editions">
+      <ol class="plain editions rz-trail">
         {#each view.edition.blocks as block}
           {#if block.kind === 'lens'}
             {#each block.entries as entry (refKey(entry.ref))}
@@ -530,7 +537,9 @@
             {/each}
           {:else}
             {@const own = block.with ? ownOf(block.with) : undefined}
-            <li class="interval" aria-label={t('feed.interval')}>
+            <li class="interval rz-pause" aria-label={t('feed.interval')}>
+              <span class="rz-glass" aria-hidden="true"></span>
+              <div class="rz-cells" aria-hidden="true"></div>
               <h3>{t('feed.interval')}</h3>
               {#if own && block.with}
                 <p>{t('feed.interval.own')} <strong>{ownTitle(own)}</strong></p>
@@ -544,29 +553,40 @@
       </ol>
     {/if}
   </section>
+  </div>
+  </div>
 </section>
 
 <style>
   .feed-controls button { max-width: 100%; overflow-wrap: anywhere; }
-  .feed-controls button[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
+  /* El botón activo es un panel en negativo, como los bloques blancos de una placa: tinta clara sobre el fondo oscuro. */
+  .feed-controls button[aria-pressed="true"] { background: var(--ink); color: var(--ground); border-color: var(--ink); }
   .source-row { margin-block: 0.5rem; }
   .show-more { margin-top: 0.8rem; }
-  .editions { display: grid; gap: 1rem; margin-top: 0.8rem; }
-  .entry { padding: 1rem; border: 2px solid var(--muted); border-radius: 0.6rem; }
-  .illustrated { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
+  .editions { display: grid; gap: 1.3rem; margin-top: 1rem; }
+  .entry { padding: 1.3rem 1.6rem 1.9rem; }
+  .illustrated { display: grid; grid-template-columns: minmax(0, 9.5rem) minmax(0, 1fr); gap: 1.3rem; align-items: start; }
   .entry-content { overflow-wrap: anywhere; }
-  .thumbnail { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 0.3rem; }
+  /* El encapsulado de un chip: marco, relleno y un borde de metal. */
+  .thumbnail { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border: 1px solid var(--edge); border-radius: 0.3rem; }
+  .entry h3 { margin: 0 0 0.3rem; padding-right: 3rem; font: 700 1.25rem/1.2 var(--display); }
+  .entry p { margin: 0.4rem 0; }
+  .entry-content > p:not(.meta) { line-height: 1.65; }
+  .meta { color: var(--muted); font: 400 0.78rem/1.55 var(--mono); letter-spacing: 0.02em; }
+  .meta::before { content: '\25C6' / ''; color: var(--accent); margin-right: 0.45rem; font-size: 0.6rem; vertical-align: 0.12em; }
+  .interval { padding: 1rem 1.4rem 1.3rem; }
+  .interval h3 { margin: 0; font: 600 1rem var(--display); color: var(--light); }
+  .interval p { margin-bottom: 0; max-width: 62%; }
+  .between { justify-content: space-between; align-items: center; }
+  details.panel summary { font: 700 1.05rem var(--display); cursor: pointer; min-height: 1.8rem; display: flex; align-items: center; }
+  details.panel { padding: 0.8rem 1.15rem; }
+  details.panel summary::after { content: '+'; margin-left: auto; font: 400 1.5rem/1 var(--body); color: var(--accent); }
+  details.panel[open] summary::after { content: '\2212'; }
+  .source-row .row { align-items: center; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .ok { color: var(--light); font-weight: 500; }
   @media (max-width: 420px) {
     .illustrated { grid-template-columns: minmax(0, 1fr); }
+    .entry { padding: 1.1rem 1.1rem 1.8rem; }
   }
-  .entry h3 { margin: 0 0 0.2rem; font: 700 1.15rem var(--display); }
-  .entry p { margin: 0.35rem 0; }
-  .meta { color: var(--muted); font-size: 0.9rem; }
-  .interval { padding: 0.9rem 1rem; border: 2px dashed var(--muted); border-radius: 0.6rem; }
-  .interval h3 { margin: 0; font: 600 1rem var(--display); color: var(--muted); }
-  .between { justify-content: space-between; align-items: center; }
-  details.panel { border: 2px solid var(--muted); border-radius: 0.6rem; padding: 0.7rem 1rem; }
-  details.panel summary { font: 700 1.05rem var(--display); cursor: pointer; min-height: 1.8rem; }
-  .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .ok { color: var(--ink); font-weight: 600; }
 </style>
