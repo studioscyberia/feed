@@ -14,13 +14,14 @@ import { listPaths, putFile, readText } from '../stores/memory';
 import { planBackfill } from './backfill';
 import { FeedParseError } from './feed-common';
 import { type FeedCollectResult } from './feed-xml';
+import { minutesToWait, screen, withStableIdentity } from './ephemeral';
 import { feedOrPage, pageAuto } from './page-auto';
 import { pageRecipe, parseRecipe } from './recipe';
 import { renderedTransport } from './rendered-transport';
 import { RequestBudgetFailure, TransportFailure } from './transport';
 import { wpJson } from './wp-json';
 
-const SEEN_LIMIT = 2000;
+export const SEEN_LIMIT = 2000;
 const MAX_TEXT_CHARS = 8000;
 const encoder = new TextEncoder();
 
@@ -149,7 +150,7 @@ export function makeCollector(deps: { transport: Transport; render?: PageRendere
   const connectors = new Map((deps.connectors ?? [feedOrPage, wpJson, pageRecipe, pageAuto]).map((c) => [c.id, c]));
   const clock = deps.clock ?? Date.now;
   return {
-    async run(store: Store, opts: { now: IsoDateTime; budget: CollectorBudget; only?: NodeId[] }): Promise<FeedRunReport> {
+    async run(store: Store, opts: { now: IsoDateTime; budget: CollectorBudget; only?: NodeId[]; scheduled?: boolean }): Promise<FeedRunReport> {
       const report: FeedRunReport = { started: opts.now, finished: opts.now, sources: [], expired: 0 };
       const backfill: { entry: FeedSourceReport; items: SedimentItem[] }[] = [];
       let requests = 0;
@@ -189,6 +190,19 @@ export function makeCollector(deps: { transport: Transport; render?: PageRendere
           continue;
         }
         const prev = await readState(store, source.id);
+        if (source.ephemeral) {
+          // Una fuente efímera se lee cuando la persona lo pide, nunca por un programa (D124): jalar sin pausa
+          // es el gesto de la máquina tragamonedas, y cada lectura es una visita a la cuenta de la persona.
+          if (opts.scheduled) {
+            report.sources.push({ source: source.id, transport: null, newItems: 0, skipped: 'manual-only' });
+            continue;
+          }
+          const wait = minutesToWait(prev.lastOk, source.ephemeral, opts.now);
+          if (wait > 0) {
+            report.sources.push({ source: source.id, transport: null, newItems: 0, skipped: 'not-due', waitMinutes: wait });
+            continue;
+          }
+        }
         const browser = readsWithBrowser(source);
         const waitFor = browser ? readyWhen(source) : undefined;
         const sourceTransport = browser
@@ -217,14 +231,31 @@ export function makeCollector(deps: { transport: Transport; render?: PageRendere
           }
           const title = source.params?.autoTitle ? result.title : undefined;
           const seen = new Set(prev.seen);
-          const fresh = result.items.filter((i) => !seen.has(i.key));
-          const unchanged = !prev.lastError && !destinationChanged && !retryChanged && fresh.length === 0 && result.state.etag === prev.etag && result.state.lastModified === prev.lastModified;
+          // En una fuente efímera, la identidad de cada entrada se limpia y lo que los filtros dejan fuera no entra:
+          // ni se guarda ni se anota como visto (un filtro es provisional: si cambia, esas entradas pueden volver).
+          const found = source.ephemeral ? withStableIdentity(source.id, result.items) : result.items;
+          const screened = source.ephemeral ? screen(found, source.ephemeral) : undefined;
+          const candidates = screened ? screened.kept : found;
+          const fresh = candidates.filter((i) => !seen.has(i.key));
+          const unchanged = !source.ephemeral && !prev.lastError && !destinationChanged && !retryChanged && fresh.length === 0 && result.state.etag === prev.etag && result.state.lastModified === prev.lastModified;
           const writes: Extract<WriteOp, { op: 'put' }>[] = [];
           if (!unchanged) {
             const sediment = await planSedimentAppend(store, source.id, fresh, opts.now);
             if (sediment) writes.push(sediment);
             const next: SourceState = { ...result.state, lastRun: opts.now, lastOk: opts.now, seen: [...prev.seen, ...fresh.map((i) => i.key)].slice(-SEEN_LIMIT) };
             delete next.lastError;
+            delete next.lastRead;
+            if (screened) {
+              next.lastRead = {
+                at: opts.now,
+                found: found.length,
+                known: candidates.length - fresh.length,
+                filtered: screened.dropped,
+                ...(Object.keys(screened.byRule).length ? { byRule: screened.byRule } : {}),
+                ...(screened.outside ? { outsideInclude: screened.outside } : {}),
+                fresh: fresh.length,
+              };
+            }
             writes.push({ op: 'put', path: statePath(source.id), data: encoder.encode(JSON.stringify(next, null, 2)) });
           }
           if (destinationChanged || title || retryChanged) {
@@ -250,9 +281,14 @@ export function makeCollector(deps: { transport: Transport; render?: PageRendere
           } else {
             for (const { path, data } of writes) await putFile(store, path, data);
           }
-          const entry = { source: source.id, transport: sourceTransport.kind, newItems: fresh.length };
+          const entry: FeedSourceReport = {
+            source: source.id,
+            transport: sourceTransport.kind,
+            newItems: fresh.length,
+            ...(screened ? { filtered: screened.dropped, known: candidates.length - fresh.length } : {}),
+          };
           report.sources.push(entry);
-          const seenItems = result.items.filter((i) => seen.has(i.key));
+          const seenItems = candidates.filter((i) => seen.has(i.key));
           if (seenItems.length) backfill.push({ entry, items: seenItems });
         } catch (e) {
           const err = describeError(e, opts.now);

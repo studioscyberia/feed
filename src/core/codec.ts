@@ -21,7 +21,7 @@ const KEYS_BY_TYPE: Record<NodeType, string[]> = {
   Map: ['kind', 'title', 'members', 'body'],
   Interest: ['aspect', 'weight'],
   Make: ['title', 'mode', 'body', 'sessions'],
-  Source: ['kind', 'title', 'url', 'connector', 'transports', 'everyMinutes', 'params', 'origin', 'paused'],
+  Source: ['kind', 'title', 'url', 'connector', 'transports', 'everyMinutes', 'params', 'origin', 'paused', 'ephemeral'],
   Recipe: ['title', 'lenses', 'rhythm', 'filters', 'forkedFrom'],
   Edition: ['recipe', 'seed', 'blocks', 'title', 'body'],
   DesignChange: ['before', 'after', 'note', 'by'],

@@ -107,6 +107,7 @@ label { font: 600 1rem var(--body); }
 input[type='text'],
 input[type='password'],
 input[type='url'],
+input[type='number'],
 input[type='file'] {
   width: 100%;
   min-height: 2.9rem;

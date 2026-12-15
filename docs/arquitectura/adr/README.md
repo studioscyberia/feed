@@ -38,3 +38,4 @@ Un ADR no se edita cuando la decisión cambia: se escribe uno nuevo que lo reemp
 | 0030 | Una segunda extensión genera la receta al señalar una entrada (continúa 0028) | D118 |
 | 0031 | La app le pide a la extensión que lea una página con el navegador de la persona (realiza 0016, continúa 0030) | D119 |
 | 0032 | La app de escritorio recibe lo que la extensión ofrece por una puerta local (completa 0029) | D123 |
+| 0033 | Fuentes efímeras: el inicio de una plataforma se lee como una foto que se olvida (sobre 0031, extiende D60 y D110) | D124 |
