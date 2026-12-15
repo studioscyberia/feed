@@ -57,10 +57,10 @@ pnpm ext:build:firefox    # Firefox: extension/.output/firefox-mv3
 ```
 
 1. Chromium: abre `chrome://extensions`, activa el modo de desarrollador y **Cargar descomprimida** sobre `extension/.output/chrome-mv3`. (Firefox: `about:debugging` → **Cargar complemento temporal** sobre `extension/.output/firefox-mv3/manifest.json`; puede pedir que concedas a la extensión el acceso a `localhost` en `about:addons`. Solo se probó hasta la construcción.)
-2. Abre tu Feed en <http://localhost:4173/> y desbloquea tu perfil. Si lo tenías abierto antes de instalar la extensión, recárgalo.
+2. Abre tu Feed: la **app de escritorio** (basta con tenerla abierta) o la web en <http://localhost:4173/> (`pnpm start`) con tu perfil desbloqueado. Si tenías la pestaña abierta antes de instalar la extensión, recárgala.
 3. Ve a un sitio y pulsa el icono → **Mandar a mi Feed**. En tu Feed aparece la dirección ya puesta: revisa y pulsa **Agregar y traer novedades**.
 
-La extensión solo habla con una app de este equipo (`localhost` o `127.0.0.1`). Si abres tu Feed en otro puerto, cámbialo en «Dirección de tu Feed», dentro de la ventana de la extensión. Probada en Chromium automatizado; falta probarla con el icono pulsado a mano y en Firefox (`docs/plan/estado.md`).
+La extensión solo habla con una app de este equipo. A la de escritorio la encuentra sola (la app abre una puerta local en `127.0.0.1`, puertos 47319 a 47323: ADR 0032); si la abres, gana sobre la web. Para la web, si la abres en otro puerto, cámbialo en «Dirección de tu Feed», dentro de la ventana de la extensión. Probada en Chromium automatizado; falta probarla con el icono pulsado a mano y en Firefox (`docs/plan/estado.md`).
 
 ## La extensión de recetas
 
