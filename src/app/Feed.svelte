@@ -1,12 +1,13 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
   import { app, inTauri, nowIso, renderer, transport, type FeedMode } from './state.svelte';
-  import { addRecipeSource, addSource, buildEdition, buildFeedList, InvalidUrlError, refresh, removeSource, retainItem, setSourceReading, sourceStates, type EditionView } from '../profile/operations';
+  import { addRecipeSource, addSource, buildEdition, buildFeedList, forgetEphemeral, InvalidUrlError, previewEphemeral, refresh, removeSource, retainItem, setSourceEphemeral, setSourceReading, sourceStates, type EditionView } from '../profile/operations';
   import { readsWithBrowser } from '../collector/collector';
+  import { DEFAULT_EPHEMERAL, MAX_FORGET_HOURS, MAX_GAP_MINUTES, termsFromText } from '../collector/ephemeral';
   import { RecipeError } from '../collector/recipe';
   import { refKey } from '../feed/fold';
   import { createListLoadState, MAX_LIST_LIMIT, nextEntryFocus, truncateSourceTitle } from '../feed/list';
-  import type { Entry, ExtensionOffer, ExtensionOfferResult, NodeBase, NodeId, SedimentItem, SourceNode, Store, Transport } from '../contracts';
+  import type { EphemeralPolicy, Entry, ExtensionOffer, ExtensionOfferResult, NodeBase, NodeId, SedimentItem, SourceNode, Store, Transport } from '../contracts';
   import { sameAddress } from '../bridge/protocol';
   import { seededTransport } from '../bridge/seeded-transport';
   import { listenForExtension } from './extension-listener';
@@ -40,6 +41,11 @@
   let sourcesTitle = $state<HTMLHeadingElement>();
   let retained = $state<string | null>(null);
   let now = $state(new Date());
+  // El panel de una fuente efímera (D124): lo que la persona va escribiendo, antes de guardarlo.
+  let editingId = $state<NodeId | undefined>();
+  let draft = $state({ on: false, hours: DEFAULT_EPHEMERAL.forgetAfterHours, replace: false, gap: DEFAULT_EPHEMERAL.minGapMinutes, exclude: '', include: '' });
+  let preview = $state<{ total: number; gone: number } | null>(null);
+  let ephemeralTrigger: HTMLButtonElement | undefined;
 
   function newSeed(): string {
     return crypto.getRandomValues(new Uint32Array(2)).join('-');
@@ -238,6 +244,15 @@
     }
   }
 
+  /** Lo que se dice de las fuentes efímeras tras una lectura: las que esperan su turno y lo que se olvidó. */
+  function ephemeralNotes(report: Awaited<ReturnType<typeof refresh>>): string {
+    const waiting = report.sources.filter((x) => x.skipped === 'not-due' && x.waitMinutes !== undefined);
+    const notes = waiting.map((x) => t('feed.ephemeral.wait', { source: titleOf(x.source), minutes: x.waitMinutes! }));
+    if (report.forgotten) notes.push(t('feed.ephemeral.forgotten', { count: report.forgotten }));
+    return notes.length ? ` ${notes.join(' ')}` : '';
+  }
+  const titleOf = (id: NodeId): string => states.find(({ source }) => source.id === id)?.source.title ?? '?';
+
   async function refreshAll() {
     const s = app.session;
     if (!s) return;
@@ -248,6 +263,7 @@
       message = t('feed.refresh.done', { count: report.sources.reduce((n, x) => n + x.newItems, 0) });
       const cut = report.sources.filter((x) => x.skipped === 'budget').length;
       if (cut) message += ` ${t('feed.refresh.cut', { count: cut })}`;
+      message += ephemeralNotes(report);
       app.bump();
       const sources = await load(s.store);
       const duplicates = report.sources.filter((r) => r.duplicateOf);
@@ -272,6 +288,7 @@
         const report = await refresh(s.store, transport, nowIso(), [source.id], renderer);
         const r = report.sources.find((x) => x.source === source.id);
         if (r?.error) problem = t('feed.add.failed', { detail: r.error.detail });
+        else if (r?.skipped === 'not-due') message = ephemeralNotes(report).trim();
         else message = t('feed.render.enabled', { source: source.title, count: r?.newItems ?? 0 });
       } else {
         message = t('feed.render.disabled', { source: source.title });
@@ -285,7 +302,77 @@
     }
   }
 
+  function openEphemeral(source: SourceNode, button: HTMLButtonElement) {
+    const policy = source.ephemeral ?? DEFAULT_EPHEMERAL;
+    draft = {
+      on: source.ephemeral !== undefined,
+      hours: policy.forgetAfterHours,
+      replace: policy.replaceOnRead === true,
+      gap: policy.minGapMinutes,
+      exclude: (policy.exclude ?? []).join('\n'),
+      include: (policy.include ?? []).join('\n'),
+    };
+    ephemeralTrigger = button;
+    confirmingSourceId = undefined;
+    editingId = source.id;
+  }
+
+  async function closeEphemeral() {
+    editingId = undefined;
+    await tick();
+    ephemeralTrigger?.focus();
+  }
+
+  const draftPolicy = (): Partial<EphemeralPolicy> => ({
+    forgetAfterHours: Number(draft.hours),
+    minGapMinutes: Number(draft.gap),
+    replaceOnRead: draft.replace,
+    exclude: termsFromText(draft.exclude),
+    include: termsFromText(draft.include),
+  });
+
+  // Antes de guardar, la consecuencia (D110): cuántas de las entradas de ahora se irían con estos ajustes.
+  $effect(() => {
+    const store = app.session?.store;
+    const id = editingId;
+    if (!store || !id || !draft.on) {
+      preview = null;
+      return;
+    }
+    const policy = draftPolicy();
+    let stale = false;
+    previewEphemeral(store, id, policy, nowIso()).then((result) => { if (!stale) preview = result; }, () => { if (!stale) preview = null; });
+    return () => { stale = true; };
+  });
+
+  async function saveEphemeral(event: SubmitEvent, source: SourceNode) {
+    event.preventDefault();
+    const s = app.session;
+    if (!s || busy) return;
+    message = problem = null;
+    busyAction = 'collect';
+    try {
+      await setSourceEphemeral(s.store, source.id, draft.on ? draftPolicy() : null, nowIso());
+      // Lo que los ajustes nuevos dejan fuera se borra ya, no en la próxima lectura.
+      if (draft.on) await forgetEphemeral(s.store, nowIso());
+      message = t(draft.on ? 'feed.ephemeral.saved' : 'feed.ephemeral.off', { source: source.title });
+      app.bump();
+      await closeEphemeral();
+      await load(s.store);
+    } catch (err) {
+      problem = t('feed.ephemeral.error', { detail: err instanceof Error ? err.message : String(err) });
+    } finally {
+      busyAction = null;
+    }
+  }
+
+  const rulesOf = (read: NonNullable<(typeof states)[number]['lastRead']>): string => [
+    ...Object.entries(read.byRule ?? {}).map(([rule, count]) => `«${rule}» ${count}`),
+    ...(read.outsideInclude ? [t('feed.ephemeral.read.outside', { count: read.outsideInclude })] : []),
+  ].join(', ');
+
   async function askToRemove(id: NodeId) {
+    editingId = undefined;
     confirmingSourceId = id;
     await tick();
     cancelRemovalButton?.focus();
@@ -450,6 +537,7 @@
                   {s.lastError ? t('feed.sources.error', { detail: s.lastError }) : s.lastOk ? t('feed.sources.ok', { when: when(s.lastOk) }) : t('feed.sources.never')}
                   {#if s.source.connector === 'page-auto'}· {t('feed.page.read')}{/if}
                   {#if readsWithBrowser(s.source)}· {t('feed.render.on')}{/if}
+                  {#if s.source.ephemeral}· {s.source.ephemeral.replaceOnRead ? t('feed.ephemeral.badge.replace') : t('feed.ephemeral.badge', { hours: s.source.ephemeral.forgetAfterHours })}{/if}
                 </span>
               </div>
               {#if confirmingSourceId !== s.source.id}
@@ -457,10 +545,55 @@
                   {#if s.source.kind === 'page' && !inTauri}
                     <button type="button" disabled={busy} aria-describedby={`source-title-${s.source.id}`} onclick={() => toggleReading(s.source)}>{readsWithBrowser(s.source) ? t('feed.render.disable') : t('feed.render.enable')}</button>
                   {/if}
+                  <button type="button" disabled={busy} aria-expanded={editingId === s.source.id} aria-describedby={`source-title-${s.source.id}`} onclick={(event) => (editingId === s.source.id ? closeEphemeral() : openEphemeral(s.source, event.currentTarget))}>{t('feed.ephemeral.open')}</button>
                   <button type="button" disabled={busy} aria-describedby={`source-title-${s.source.id}`} onclick={() => askToRemove(s.source.id)}>{t('feed.sources.remove')}</button>
                 </div>
               {/if}
             </div>
+            {#if s.lastRead}
+              <p class="hint">
+                {t('feed.ephemeral.read', { found: s.lastRead.found, known: s.lastRead.known, filtered: s.lastRead.filtered, fresh: s.lastRead.fresh })}
+                {#if s.lastRead.filtered > 0 && rulesOf(s.lastRead)}{t('feed.ephemeral.read.rules', { rules: rulesOf(s.lastRead) })}{/if}
+              </p>
+            {/if}
+            {#if editingId === s.source.id}
+              <form class="stack ephemeral" onsubmit={(event) => saveEphemeral(event, s.source)} aria-labelledby={`source-title-${s.source.id}`}>
+                <p class="hint">{t('feed.ephemeral.intro')}</p>
+                <label class="check"><input type="checkbox" bind:checked={draft.on} /> {t('feed.ephemeral.on')}</label>
+                {#if draft.on}
+                  <div class="field">
+                    <label for={`eph-hours-${s.source.id}`}>{t('feed.ephemeral.hours')}</label>
+                    <input id={`eph-hours-${s.source.id}`} type="number" min="1" max={MAX_FORGET_HOURS} step="1" bind:value={draft.hours} aria-describedby={`eph-hours-hint-${s.source.id}`} />
+                    <p id={`eph-hours-hint-${s.source.id}`} class="hint">{t('feed.ephemeral.hours.hint')}</p>
+                  </div>
+                  <div class="field">
+                    <label class="check"><input type="checkbox" bind:checked={draft.replace} aria-describedby={`eph-replace-hint-${s.source.id}`} /> {t('feed.ephemeral.replace')}</label>
+                    <p id={`eph-replace-hint-${s.source.id}`} class="hint">{t('feed.ephemeral.replace.hint')}</p>
+                  </div>
+                  <div class="field">
+                    <label for={`eph-gap-${s.source.id}`}>{t('feed.ephemeral.gap')}</label>
+                    <input id={`eph-gap-${s.source.id}`} type="number" min="0" max={MAX_GAP_MINUTES} step="1" bind:value={draft.gap} aria-describedby={`eph-gap-hint-${s.source.id}`} />
+                    <p id={`eph-gap-hint-${s.source.id}`} class="hint">{t('feed.ephemeral.gap.hint')}</p>
+                  </div>
+                  <div class="field">
+                    <label for={`eph-exclude-${s.source.id}`}>{t('feed.ephemeral.exclude')}</label>
+                    <textarea id={`eph-exclude-${s.source.id}`} rows="4" spellcheck={false} bind:value={draft.exclude} aria-describedby={`eph-exclude-hint-${s.source.id}`}></textarea>
+                    <p id={`eph-exclude-hint-${s.source.id}`} class="hint">{t('feed.ephemeral.exclude.hint')}</p>
+                  </div>
+                  <div class="field">
+                    <label for={`eph-include-${s.source.id}`}>{t('feed.ephemeral.include')}</label>
+                    <textarea id={`eph-include-${s.source.id}`} rows="3" spellcheck={false} bind:value={draft.include} aria-describedby={`eph-include-hint-${s.source.id}`}></textarea>
+                    <p id={`eph-include-hint-${s.source.id}`} class="hint">{t('feed.ephemeral.include.hint')}</p>
+                  </div>
+                  {#if s.source.kind === 'page' && readsWithBrowser(s.source)}<p class="hint" role="note">{t('feed.ephemeral.risk')}</p>{/if}
+                  <p class="hint" role="status">{preview ? (preview.total === 0 ? t('feed.ephemeral.preview.none') : t('feed.ephemeral.preview', { total: preview.total, gone: preview.gone })) : ''}</p>
+                {/if}
+                <div class="row">
+                  <button class="primary" type="submit" disabled={busy}>{t('feed.ephemeral.save')}</button>
+                  <button type="button" disabled={busy} onclick={closeEphemeral}>{t('feed.ephemeral.cancel')}</button>
+                </div>
+              </form>
+            {/if}
             {#if confirmingSourceId === s.source.id}
               <p id="remove-source-warning" class="hint">{removalWarning(s.source.title, t)}</p>
               <div class="row">
@@ -521,6 +654,8 @@
           </ol>
           {#if list.hasMore}
             <button type="button" class="show-more" onclick={showMore}>{t('feed.list.more')}</button>
+          {:else if states.some(({ source }) => source.ephemeral)}
+            <p class="hint">{t('feed.ephemeral.end')}</p>
           {/if}
         {/if}
       {/if}
@@ -564,6 +699,9 @@
   /* El botón activo es un panel en negativo, como los bloques blancos de una placa: tinta clara sobre el fondo oscuro. */
   .feed-controls button[aria-pressed="true"] { background: var(--ink); color: var(--ground); border-color: var(--ink); }
   .source-row { margin-block: 0.5rem; }
+  .ephemeral { margin-top: 0.6rem; padding-top: 0.8rem; border-top: 1px solid var(--edge); }
+  .check { display: flex; align-items: center; gap: 0.6rem; }
+  .check input { width: 1.25rem; height: 1.25rem; flex: none; }
   .show-more { margin-top: 0.8rem; }
   .editions { display: grid; gap: 1.3rem; margin-top: 1rem; }
   .entry { padding: 1.3rem 1.6rem 1.9rem; }

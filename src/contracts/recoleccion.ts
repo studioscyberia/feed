@@ -71,6 +71,26 @@ export interface SourceNode extends NodeBase<'Source'> {
   /** De dónde salió la fuente: la agregó la persona, la bola de nieve, un paquete o un importador. */
   origin: 'person' | 'snowball' | 'pack' | 'import';
   paused?: boolean;
+  /**
+   * Si está, la fuente es **efímera** (D124): lo que trae es la foto de un instante (el inicio de una
+   * plataforma, que cambia en cada lectura), no un archivo. Con esto se lee solo cuando la persona lo
+   * pide, se deja fuera lo que ella filtró, se reconoce lo ya visto y lo que no retiene se olvida pronto.
+   */
+  ephemeral?: EphemeralPolicy;
+}
+
+/** Los ajustes de una fuente efímera (D124). Los fija la persona, fuente por fuente. */
+export interface EphemeralPolicy {
+  /** Horas que lo que no se retiene sigue a la vista. Pasado ese plazo se olvida. */
+  forgetAfterHours: number;
+  /** Si es `true`, una lectura nueva olvida de inmediato lo no retenido de las anteriores («siempre es el inicio»). */
+  replaceOnRead?: boolean;
+  /** Minutos mínimos entre dos lecturas. 0 los quita; la persona lo decide. */
+  minGapMinutes: number;
+  /** Se deja fuera lo que mencione alguna de estas palabras (en el título, el resumen o el autor). */
+  exclude?: string[];
+  /** Si hay alguna, solo entra lo que mencione al menos una. Cierra el círculo: la app lo avisa. */
+  include?: string[];
 }
 
 /** Estado volátil de una fuente. Va aparte (`feed/state/<id>.json`) para no reescribir el nodo. */
@@ -83,6 +103,25 @@ export interface SourceState {
   lastError?: { at: IsoDateTime; code: TransportErrorCode | 'parse' | 'http'; detail: string };
   /** Claves ya vistas, para no repetir ítems. Acotado. */
   seen: string[];
+  /** Qué pasó en la última lectura de una fuente efímera (D124). La persona lo ve y puede revisarlo. */
+  lastRead?: EphemeralReading;
+}
+
+/** Cuentas de una lectura: lo que había, lo que ya se conocía, lo que sus filtros dejaron fuera y lo nuevo. */
+export interface EphemeralReading {
+  at: IsoDateTime;
+  /** Entradas que trajo la página, ya con su identidad estable. */
+  found: number;
+  /** Las que ya se habían visto en lecturas anteriores. */
+  known: number;
+  /** Las que las palabras de la persona dejaron fuera. */
+  filtered: number;
+  /** Cuántas dejó fuera cada palabra de «dejar fuera». Así el filtro es revisable. */
+  byRule?: Record<string, number>;
+  /** Cuántas dejó fuera la lista de «solo estas» por no mencionar ninguna de sus palabras. */
+  outsideInclude?: number;
+  /** Las que entraron como nuevas. */
+  fresh: number;
 }
 
 // ───────────────────────── Conectores ─────────────────────────
@@ -136,15 +175,25 @@ export interface RunReport {
     transport: TransportKind | null;
     newItems: number;
     error?: SourceState['lastError'];
-    skipped?: 'paused' | 'not-due' | 'no-transport' | 'budget';
+    skipped?: 'paused' | 'not-due' | 'no-transport' | 'budget' | 'manual-only';
+    /** Con `not-due` en una fuente efímera: cuántos minutos faltan para poder leerla otra vez. */
+    waitMinutes?: number;
+    /** Solo fuentes efímeras: lo que dejaron fuera sus filtros y lo que ya se conocía (D124). */
+    filtered?: number;
+    known?: number;
   }[];
   /** Archivos de sedimento que caducaron y se borraron en esta corrida. */
   expired: number;
+  /** Entradas de fuentes efímeras que se olvidaron en esta corrida (D124). */
+  forgotten?: number;
 }
 
 export interface Collector {
-  /** Escribe sedimento y estado en `store`. Idempotente: correrlo dos veces no duplica. */
-  run(store: Store, opts: { now: IsoDateTime; budget: CollectorBudget; only?: NodeId[] }): Promise<RunReport>;
+  /**
+   * Escribe sedimento y estado en `store`. Idempotente: correrlo dos veces no duplica.
+   * `scheduled` dice que no lo pidió la persona sino un programa: las fuentes efímeras no se leen así (D124).
+   */
+  run(store: Store, opts: { now: IsoDateTime; budget: CollectorBudget; only?: NodeId[]; scheduled?: boolean }): Promise<RunReport>;
 }
 
 // ───────────────────────── Matriz de fuentes ─────────────────────────
