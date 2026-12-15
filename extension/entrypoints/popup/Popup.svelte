@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { browser } from 'wxt/browser';
   import { t } from '../../../src/app/i18n';
+  import { askDesktop } from '../../../src/bridge/desktop';
   import { DEFAULT_INSTANCE, MAX_OFFER_BYTES, parseOffer } from '../../../src/bridge/protocol';
   import { readSite, type SiteReading } from '../../../src/bridge/read-site';
   import { sendOffer, type OfferApi, type OfferOutcome } from '../../../src/bridge/send-offer';
@@ -25,6 +26,8 @@
   const api: OfferApi = {
     queryTabs: (patterns) => browser.tabs.query({ url: [...patterns] }),
     sendToTab: (tabId, message) => browser.tabs.sendMessage(tabId, message),
+    // La app de escritorio no es una pestaña: escucha en una puerta local de este equipo (D123).
+    askDesktop: (port, path, body) => askDesktop(fetch, port, path, body),
     async show(tab) {
       if (tab.id === undefined) return;
       await browser.tabs.update(tab.id, { active: true });

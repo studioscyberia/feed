@@ -10,6 +10,7 @@
   import { sameAddress } from '../bridge/protocol';
   import { seededTransport } from '../bridge/seeded-transport';
   import { listenForExtension } from './extension-listener';
+  import { listenForDesktopOffers } from './desktop-offer';
   import WhyLine from './WhyLine.svelte';
   import { t } from './i18n';
   import { removalWarning } from './remove-source';
@@ -190,8 +191,9 @@
     return { type: 'received' };
   }
 
-  // Mientras esta pantalla está abierta, la extensión puede ofrecerle un sitio. Nada se agrega sin que la persona lo pulse.
-  $effect(() => listenForExtension(receiveOffer));
+  // Mientras esta pantalla está abierta, la extensión puede ofrecerle un sitio: por el puente de la pestaña en la web
+  // y por la puerta local de la app en escritorio (D123). Nada se agrega sin que la persona lo pulse.
+  $effect(() => (inTauri ? listenForDesktopOffers(receiveOffer) : listenForExtension(receiveOffer)));
 
   function submit(e?: SubmitEvent, demo = false) {
     e?.preventDefault();

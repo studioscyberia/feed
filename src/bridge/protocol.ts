@@ -25,6 +25,16 @@ export const DEFAULT_INSTANCE = 'http://localhost:4173';
  */
 export const LOCAL_PATTERNS = ['http://localhost/*', 'http://127.0.0.1/*'] as const;
 
+/**
+ * Puertos donde la app de escritorio escucha las ofertas (D123, ADR 0032), en el orden en que ella los
+ * toma. Son los mismos de `PORTS` en `src-tauri/src/extension_server.rs`: una prueba comprueba que
+ * coinciden. Siempre en `127.0.0.1` (este equipo); el permiso de red de la extensión ya lo cubre.
+ */
+export const DESKTOP_PORTS = [47319, 47320, 47321, 47322, 47323] as const;
+
+/** Lo que la app de escritorio contesta a `/hola`: así la extensión sabe que quien escucha es la app y no otro programa. */
+export const DESKTOP_APP_ID = 'feed-rizomatico';
+
 /** Tope de la página ofrecida: el mismo de una descarga de página (`feedRequest().maxBytes`). */
 export const MAX_OFFER_BYTES = 2_000_000;
 
@@ -163,6 +173,11 @@ export function parseResult(data: unknown): ExtensionOfferResult | undefined {
   if (data.type === 'received') return { type: 'received' };
   if (data.type === 'rejected' && (data.reason === 'invalid' || data.reason === 'busy')) return { type: 'rejected', reason: data.reason };
   return undefined;
+}
+
+/** ¿Quien contestó en ese puerto es la app de escritorio? Lo que cruza una conexión local se lee con el mismo cuidado. */
+export function parseHello(data: unknown): boolean {
+  return isRecord(data) && data.app === DESKTOP_APP_ID && data.puente === 1;
 }
 
 export function parseAnswer(data: unknown): BridgeAnswer | undefined {
