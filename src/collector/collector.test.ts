@@ -353,7 +353,7 @@ describe('recolector', () => {
 
   it('una fuente que no es un feed deja el error en el estado', async () => {
     const { store, src } = await withSource('https://html.test/');
-    const t = new FakeTransport({ 'https://html.test/': { body: '<html>no soy un feed</html>' } });
+    const t = new FakeTransport({ 'https://html.test/': { body: '<html>no soy un feed</html>' }, 'https://html.test/robots.txt': { body: '', status: 404 } });
     await makeCollector({ transport: t }).run(store, { now: NOW, budget });
     expect((await readState(store, src.id)).lastError).toMatchObject({ code: 'parse' });
   });

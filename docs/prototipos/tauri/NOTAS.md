@@ -89,3 +89,19 @@ Lo que sigue **sin probar** (no se puede desde un contenedor sin entorno gráfic
 - Windows (`.exe`) y Android (APK + emulador): solo se comprobó Linux.
 
 Conclusión: el bloqueo de «nunca se compiló» era del equipo, no del proyecto. Lo que falta es ejecución con red real, que necesita tu máquina o una ejecución de CI en Windows.
+
+## Recibir lo que ofrece la extensión (2026-12-15, D123)
+
+La app de escritorio ya recibe lo que la extensión de navegador le ofrece («Mandar a mi Feed»), sin `pnpm start` ni pestaña. Al arrancar abre un servidor local en `127.0.0.1` (primer puerto libre de 47319 a 47323); detalle y límites en `docs/arquitectura/adr/0032-la-app-de-escritorio-recibe-ofertas-por-una-puerta-local.md`. Código: `src-tauri/src/extension_server.rs` (el servidor, solo con la biblioteca estándar), `src-tauri/src/extension_bridge.rs` (lo une con la ventana) y `src/app/desktop-offer.ts` (lo que escucha la ventana). Permiso nuevo: `core:event:allow-unlisten`.
+
+| Qué | Resultado |
+| --- | --- |
+| `cargo check --locked` y `cargo test --locked --lib` (Linux) | Compila sin avisos; 16 pruebas del servidor pasan (por conexiones reales a `127.0.0.1`). |
+| `pnpm tauri build --debug --no-bundle` y ejecutar con pantalla virtual (Xvfb) | La app abre con la piel Micelio y escucha en 47319–47323 (tomó 47320 porque otro proceso mío tenía 47319: así se probó también el puerto siguiente). |
+| Chromium automatizado con la extensión cargada (construida con `-m e2e`), contra la app corriendo | La extensión leyó una página de mentira, la ofreció y la app mostró «La extensión te propone agregar blog.test» con la dirección ya puesta en el formulario. La extensión respondió «Listo». |
+| Una página web (`Origin` de un sitio) o un `Host` ajeno llamando a la puerta | 403 y 421 (con `curl` contra la app corriendo y en las pruebas de Rust). |
+| Windows (`.exe`), el icono pulsado a mano, Firefox | **Sin probar.** |
+| Ponerse al frente al recibir (`set_focus`) | **Sin probar:** una pantalla virtual no tiene gestor de ventanas. En Windows puede que solo parpadee el icono de la barra. |
+
+Qué prueba la persona en su equipo: abrir la app de escritorio, cargar la extensión nueva (`pnpm ext:build`, o el archivo `feed-rizomatico-extension` que deja la integración continua al marcar «extension»), ir a un sitio y pulsar **Mandar a mi Feed**.
+

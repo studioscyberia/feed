@@ -1,0 +1,20 @@
+/* La ventana de las recetas reutiliza el estilo de la app (src/app/app.css) en una pestaña completa. */
+body { font-size: 1rem; line-height: 1.5; }
+h1 { font-size: 1.25rem; margin-bottom: 0.4rem; }
+main { display: grid; gap: 0.8rem; }
+/* En pantalla estrecha, el resultado queda arriba y a la vista mientras se recorre la página. */
+.panel { position: sticky; top: 0; z-index: 2; max-height: 45vh; overflow: auto; padding: 0.8rem 1rem; background: var(--ground); border-bottom: 2px solid var(--muted); }
+/* En escritorio, el resultado va a un lado y la página ocupa el resto. */
+@media (min-width: 62rem) {
+  main { grid-template-columns: 26rem minmax(0, 1fr); align-items: start; gap: 1rem; padding: 1rem; }
+  .panel { top: 1rem; max-height: calc(100vh - 2rem); border: 2px solid var(--muted); border-radius: 0.5rem; }
+}
+.entries { margin: 0 0 0.4rem; padding-left: 1.2rem; }
+.entries li { margin-bottom: 0.2rem; overflow-wrap: anywhere; }
+.entries time { margin-left: 0.4rem; color: var(--muted); font-size: 0.85rem; }
+pre { margin: 0.4rem 0 0; padding: 0.6rem 0.8rem; overflow: auto; font: 0.85rem/1.4 ui-monospace, monospace; background: #fff; border: 1px solid var(--muted); border-radius: 0.4rem; }
+.stage { position: relative; min-width: 0; }
+.frame { display: block; width: 100%; border: 0; background: #fff; }
+.box { position: absolute; pointer-events: none; }
+.box.hover { outline: 3px dashed var(--accent); outline-offset: -1px; }
+.box.mark { outline: 3px solid var(--accent); outline-offset: -1px; background: color-mix(in srgb, var(--accent) 14%, transparent); }

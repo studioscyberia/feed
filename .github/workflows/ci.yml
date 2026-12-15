@@ -1,6 +1,6 @@
 # Comprobaciones del proyecto. Se ejecutan en cada pull request y a mano desde la pestaña Actions.
-# El escritorio de Windows solo se construye a mano (workflow_dispatch con «desktop» activado):
-# es lo más lento y no hace falta en cada cambio.
+# El escritorio de Windows y las extensiones de navegador solo se construyen a mano (workflow_dispatch con
+# «desktop» o «extension» activado): es lo más lento y no hace falta en cada cambio.
 name: ci
 
 on:
@@ -9,6 +9,10 @@ on:
     inputs:
       desktop:
         description: 'Construir también el .exe de Windows y guardarlo como archivo descargable'
+        type: boolean
+        default: false
+      extension:
+        description: 'Construir también las dos extensiones de navegador (Chromium) y guardarlas como archivos descargables'
         type: boolean
         default: false
 
@@ -43,6 +47,10 @@ jobs:
       - name: cargo check
         working-directory: src-tauri
         run: cargo check --locked
+      # El servidor local que recibe lo que ofrece la extensión (D123) se prueba con conexiones reales a 127.0.0.1.
+      - name: cargo test
+        working-directory: src-tauri
+        run: cargo test --locked --lib
 
   desktop-windows:
     name: .exe de Windows
@@ -67,4 +75,33 @@ jobs:
         with:
           name: feed-rizomatico-windows
           path: src-tauri/target/release/feed-rizomatico-prototipo.exe
+          if-no-files-found: error
+
+  # Las extensiones ya construidas, para cargarlas en el navegador sin compilar nada (D123 y ADR 0029/0030).
+  # En Chromium: descomprime el archivo, abre chrome://extensions, activa el modo de desarrollador y
+  # «Cargar descomprimida» sobre esa carpeta.
+  extensions:
+    name: extensiones de navegador (Chromium)
+    if: github.event_name == 'workflow_dispatch' && inputs.extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm ext:build && pnpm ext:recetas:build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feed-rizomatico-extension
+          path: extension/.output/chrome-mv3
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feed-rizomatico-extension-recetas
+          path: extension-recetas/.output/chrome-mv3
           if-no-files-found: error

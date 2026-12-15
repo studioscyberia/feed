@@ -4,6 +4,74 @@ Dónde va el trabajo de `../prompt-plan-fable.md` y qué sigue. Las notas de cad
 
 Última actualización: 2026-11-16.
 
+## Capa 6: leer con tu navegador las páginas pintadas con JavaScript (12 de diciembre de 2026): construida, sin probar con el icono ni con la ventana real de permiso
+
+Encargo del usuario: eligió «capas 4 y 6, sin IA» (la 4 ya estaba hecha). Decisión D119, `arquitectura/adr/0031-leer-con-el-navegador-de-la-persona.md`. Código: `src/bridge/render-service.ts` (lo que hace la extensión), `src/bridge/extension-renderer.ts` y `ask-extension.ts` (lo que hace la app), `src/collector/rendered-transport.ts` (el recolector), `extension-recetas/entrypoints/background.ts` y `picker/Picker.svelte`. Realiza el transporte `extension` del ADR 0016.
+
+| Pieza | Estado |
+|---|---|
+| Protocolo: la app pide, la extensión comprueba (origen, permiso, dirección pública, destino final) | Hecha, con pruebas |
+| Fondo de la extensión: pestaña en segundo plano, espera a que se pinte, cierre siempre, una lectura a la vez, respiro por sitio | Hecha, con pruebas |
+| Permiso opcional por sitio, concedido y quitado desde la ventana de la extensión de recetas | Hecha; la ventana real del navegador **no** se vio |
+| Recolector: transporte por fuente, `robots.txt` por la vía de siempre, cada lectura cuenta como petición | Hecha, con pruebas |
+| Receta con `lectura: 'navegador'` y botón «Leer con mi navegador» por fuente en la app | Hecha |
+| Suite completa y `pnpm verify` | Pasan (993 pruebas) |
+| Prueba en Chromium con la extensión cargada (sitio pintado con JavaScript, apagar y encender, sin permiso, sin extensión, página rival) | Hecha con un navegador automatizado y sitios de mentira |
+| Prueba pulsando el icono en Chrome, con la ventana de permiso real, en Firefox y contra sitios reales | **No** |
+| Capa 5 (IA) | **No**: no se ha pedido |
+| Pieza tuya | `renderGapMs` (`docs/aprendizaje/pendientes.md`, 25) |
+
+Para probarla a mano: `pnpm start`, `pnpm ext:recetas:build` y carga `extension-recetas/.output/chrome-mv3`. En un sitio pintado con JavaScript, pulsa el icono, señala una entrada y activa «Leer esta página con mi navegador al actualizar» (el navegador te pedirá el permiso para ese sitio). Manda la receta, agrégala y mira cómo, al actualizar, se abre y se cierra una pestaña.
+
+## Segunda extensión: señalar una entrada y generar la receta (8 de diciembre de 2026): construida, sin probar con el icono pulsado
+
+Encargo del usuario: «otra extensión para las otras capas». Decisión D118, `arquitectura/adr/0030-la-extension-de-recetas-senala-una-entrada.md`. Código: `extension-recetas/` (WXT), `src/picker/`, `src/collector/recipe-infer*.ts`. Construye la capa 4 (receta por sitio generada). La capa 6 (navegador real) se construyó después (sección siguiente); la 5 (IA) no se ha pedido.
+
+| Pieza | Estado |
+|---|---|
+| Deducir la receta de una entrada señalada (`recipe-infer.ts`, hilo con plazo) | Hecha, con pruebas |
+| Pestaña de la extensión: réplica sin scripts, señalar con ratón o teclado, entradas marcadas, receta a la vista | Hecha |
+| Comparar con lo que la app descarga (sin JavaScript) y avisar | Hecha |
+| Oferta `{ type: 'recipe' }` por el puente (compartido con la primera extensión) y propuesta en la pantalla «Mi edición» | Hecha |
+| Construcción para Chromium (`pnpm ext:recetas:build`) y Firefox (`pnpm ext:recetas:build:firefox`, manifiesto 3) | Hecha; Firefox sin probar |
+| Prueba en Chromium con la extensión cargada (sitio servido completo, sitio pintado con JavaScript, señalar algo que no es lista, sin app, las dos extensiones a la vez) | Hecha con un navegador automatizado y sitios de mentira |
+| Prueba pulsando el icono en Chrome, y en Firefox, y contra sitios reales | **No** |
+| Capa 6 (leer con un navegador real, también al actualizar) | Hecha después, al confirmarla el usuario (sección siguiente) |
+| Pieza tuya | `isStableClass` (`docs/aprendizaje/pendientes.md`, 24) |
+
+Para probarla a mano: `pnpm start`, `pnpm ext:recetas:build`, y en `chrome://extensions` (modo de desarrollador) «Cargar descomprimida» sobre `extension-recetas/.output/chrome-mv3`. Abre tu Feed en `http://localhost:4173`, ve a un sitio sin feed y pulsa el icono.
+
+## Extensión de navegador que ofrece el sitio que estás viendo (7 de diciembre de 2026): construida, sin probar con el icono pulsado
+
+Encargo del usuario: que lo de las capas 1 a 3 también fuera una extensión de navegador. Decisión D117, `arquitectura/adr/0029-la-extension-ofrece-el-sitio-que-estas-viendo.md`. Código: `extension/` (WXT) y `src/bridge/`. Es el primer gesto de la pieza de núcleo del ADR 0016.
+
+| Pieza | Estado |
+|---|---|
+| Ventana de la extensión: lee la pestaña (`activeTab`) con las capas 1 a 3 y enseña lo que encontró | Hecha |
+| Puente a la pestaña de la app (origen comprobado) y propuesta en la pantalla «Mi edición» | Hecho |
+| Primera lectura con la foto del navegador (transporte sembrado), sin tocar el recolector | Hecho |
+| Construcción para Chromium (`pnpm ext:build`) y Firefox (`pnpm ext:build:firefox`, manifiesto 3) | Hecha; Firefox sin probar |
+| Prueba en Chromium con la extensión cargada (sitio pintado con JavaScript, sitio con feed, otra página local, sin app) | Hecha con un navegador automatizado y un sitio de mentira |
+| Prueba pulsando el icono en Chrome, y en Firefox | **No** |
+| Los otros gestos (guardar página, citar selección, transporte) y la distribución | **No** (plan M1-E1, M1-E2) |
+| Pieza tuya | `isInstanceOrigin` (`docs/aprendizaje/pendientes.md`, 23) |
+
+Para probarla a mano: `pnpm start`, `pnpm ext:build`, y en `chrome://extensions` (modo de desarrollador) «Cargar descomprimida» sobre `extension/.output/chrome-mv3`. Abre tu Feed en `http://localhost:4173`, ve a un sitio y pulsa el icono.
+
+## Lectura de páginas sin feed (1 de diciembre de 2026): construida, sin probar en sitios reales
+
+Encargo del usuario: pasarle un sitio a la app y que traiga su contenido, hasta la capa 3 (feeds nativos, datos estructurados, lectura genérica). Decisiones D115 y D116, `arquitectura/adr/0028-lectura-de-paginas-sin-feed.md`. Código: `src/collector/page-*.ts`.
+
+| Pieza | Estado |
+|---|---|
+| Capa 1: feeds anunciados, API de WordPress, rutas típicas | Ya estaba; ahora también corre en la versión web (D116) |
+| Capa 2: JSON-LD, microdatos, Open Graph | Hecha |
+| Capa 3: listados y artículo suelto | Hecha |
+| Enganche con el recolector, descarga y hilo comunes con las recetas | Hecho |
+| Aviso en la pantalla («Sin feed: la app lee la propia página») | Hecho |
+| Prueba en sitios reales | **No**: el entorno no tenía internet |
+| Pieza tuya | `pickLayer` (`docs/aprendizaje/pendientes.md`, 22) |
+
 ## Giro del territorio (16 de noviembre de 2026): diseño terminado, sin construir
 
 Encargo: `../prompt-fable-territorio.md`. El usuario lo cambió en la primera ronda: el territorio se hace **fuera** de la app, con la IA de cada persona, y lo que se construye es recibirlo, conectarlo y el feed.

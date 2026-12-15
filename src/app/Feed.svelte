@@ -1,11 +1,16 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import { app, inTauri, nowIso, transport, type FeedMode } from './state.svelte';
-  import { addRecipeSource, addSource, buildEdition, buildFeedList, InvalidUrlError, refresh, removeSource, retainItem, sourceStates, type EditionView } from '../profile/operations';
+  import { app, inTauri, nowIso, renderer, transport, type FeedMode } from './state.svelte';
+  import { addRecipeSource, addSource, buildEdition, buildFeedList, InvalidUrlError, refresh, removeSource, retainItem, setSourceReading, sourceStates, type EditionView } from '../profile/operations';
+  import { readsWithBrowser } from '../collector/collector';
   import { RecipeError } from '../collector/recipe';
   import { refKey } from '../feed/fold';
   import { createListLoadState, MAX_LIST_LIMIT, nextEntryFocus, truncateSourceTitle } from '../feed/list';
-  import type { Entry, NodeBase, NodeId, SedimentItem, SourceNode, Store } from '../contracts';
+  import type { Entry, ExtensionOffer, ExtensionOfferResult, NodeBase, NodeId, SedimentItem, SourceNode, Store, Transport } from '../contracts';
+  import { sameAddress } from '../bridge/protocol';
+  import { seededTransport } from '../bridge/seeded-transport';
+  import { listenForExtension } from './extension-listener';
+  import { listenForDesktopOffers } from './desktop-offer';
   import WhyLine from './WhyLine.svelte';
   import { t } from './i18n';
   import { removalWarning } from './remove-source';
@@ -16,6 +21,8 @@
   type FeedList = Awaited<ReturnType<typeof buildFeedList>>;
   let url = $state('');
   let name = $state('');
+  // Lo que la extensión ofreció (ADR 0029): la dirección va al formulario y el HTML espera a que la persona agregue.
+  let offer = $state.raw<Extract<ExtensionOffer, { type: 'site' }> | null>(null);
   let recipeText = $state('');
   let busyAction = $state<'collect' | 'remove' | null>(null);
   const busy = $derived(busyAction !== null);
@@ -168,10 +175,36 @@
     void load(undefined, list.entries.length);
   }
 
+  function receiveOffer(next: ExtensionOffer): ExtensionOfferResult {
+    if (busy) return { type: 'rejected', reason: 'busy' };
+    problem = null;
+    if (next.type === 'recipe') {
+      // Una receta se pone en su formulario tal cual, para que la persona la lea y decida.
+      recipeText = next.recipe;
+      message = t('feed.extension.recipe', { host: new URL((JSON.parse(next.recipe) as { pagina: string }).pagina).host });
+      return { type: 'received' };
+    }
+    offer = next;
+    url = next.url;
+    name = '';
+    message = t('feed.extension.offer', { host: new URL(next.url).host });
+    return { type: 'received' };
+  }
+
+  // Mientras esta pantalla está abierta, la extensión puede ofrecerle un sitio: por el puente de la pestaña en la web
+  // y por la puerta local de la app en escritorio (D123). Nada se agrega sin que la persona lo pulse.
+  $effect(() => (inTauri ? listenForDesktopOffers(receiveOffer) : listenForExtension(receiveOffer)));
+
   function submit(e?: SubmitEvent, demo = false) {
     e?.preventDefault();
     const address = demo ? location.origin + '/demo-feed.xml' : url;
-    return addAndRefresh((store) => addSource(store, address, nowIso(), demo ? undefined : name), () => { url = name = ''; });
+    // Si la persona no tocó la dirección ofrecida, la primera lectura usa la página tal como la vio su navegador.
+    const seeded = !demo && offer && sameAddress(address, offer.url) ? offer : null;
+    return addAndRefresh(
+      (store) => addSource(store, address, nowIso(), demo ? undefined : name),
+      () => { url = name = ''; offer = null; },
+      seeded ? seededTransport(transport, seeded) : transport,
+    );
   }
 
   function submitRecipe(e: SubmitEvent) {
@@ -179,14 +212,14 @@
     return addAndRefresh((store) => addRecipeSource(store, recipeText, nowIso()), () => { recipeText = ''; });
   }
 
-  async function addAndRefresh(save: (store: Store) => Promise<SourceNode>, clear: () => void) {
+  async function addAndRefresh(save: (store: Store) => Promise<SourceNode>, clear: () => void, via: Transport = transport) {
     const s = app.session;
     if (!s || busy) return;
     message = problem = null;
     busyAction = 'collect';
     try {
       const source = await save(s.store);
-      const report = await refresh(s.store, transport, nowIso(), [source.id]);
+      const report = await refresh(s.store, via, nowIso(), [source.id], renderer);
       const r = report.sources.find((x) => x.source === source.id);
       if (r?.error) problem = t('feed.add.failed', { detail: r.error.detail });
       else if (!r?.duplicateOf) message = t('feed.add.ok', { count: r?.newItems ?? 0 });
@@ -194,6 +227,8 @@
       app.bump();
       const sources = await load(s.store);
       if (r?.duplicateOf) message = sources?.some(({ source }) => source.id === r.source) ? t('feed.duplicate.kept') : t('feed.add.duplicate');
+      // La persona debe saber que no hay feed: las entradas salen de leer la página, y eso puede fallar de otra manera.
+      else if (!r?.error && sources?.some(({ source }) => source.id === r?.source && source.connector === 'page-auto')) message += ` ${t('feed.page.read')}`;
     } catch (err) {
       if (err instanceof RecipeError) problem = err.message;
       else if (err instanceof InvalidUrlError) problem = t('feed.add.invalid');
@@ -209,7 +244,7 @@
     message = problem = null;
     busyAction = 'collect';
     try {
-      const report = await refresh(s.store, transport, nowIso());
+      const report = await refresh(s.store, transport, nowIso(), undefined, renderer);
       message = t('feed.refresh.done', { count: report.sources.reduce((n, x) => n + x.newItems, 0) });
       const cut = report.sources.filter((x) => x.skipped === 'budget').length;
       if (cut) message += ` ${t('feed.refresh.cut', { count: cut })}`;
@@ -218,6 +253,33 @@
       const duplicates = report.sources.filter((r) => r.duplicateOf);
       if (duplicates.some((r) => sources?.some(({ source }) => source.id === r.source))) message += ` ${t('feed.duplicate.kept')}`;
       if (duplicates.some((r) => !sources?.some(({ source }) => source.id === r.source))) message += ` ${t('feed.add.duplicate')}`;
+    } finally {
+      busyAction = null;
+    }
+  }
+
+  /** Cambia una fuente de página entre leerse con el navegador (por la extensión) y descargarse como siempre. */
+  async function toggleReading(source: SourceNode) {
+    const s = app.session;
+    if (!s || busy) return;
+    message = problem = null;
+    const browser = !readsWithBrowser(source);
+    busyAction = 'collect';
+    try {
+      await setSourceReading(s.store, source.id, browser, nowIso());
+      if (browser) {
+        // Se prueba enseguida: si la extensión no contesta o falta el permiso, se dice ahora y no en la próxima actualización.
+        const report = await refresh(s.store, transport, nowIso(), [source.id], renderer);
+        const r = report.sources.find((x) => x.source === source.id);
+        if (r?.error) problem = t('feed.add.failed', { detail: r.error.detail });
+        else message = t('feed.render.enabled', { source: source.title, count: r?.newItems ?? 0 });
+      } else {
+        message = t('feed.render.disabled', { source: source.title });
+      }
+      app.bump();
+      await load(s.store);
+    } catch (err) {
+      problem = t('error.unexpected', { detail: err instanceof Error ? err.message : String(err) });
     } finally {
       busyAction = null;
     }
@@ -331,7 +393,7 @@
 
   <div class="rz-shell">
   <div class="rz-rail">
-  <details class="panel rz-pane" open={states.length === 0}>
+  <details class="panel rz-pane" open={states.length === 0 || offer !== null || recipeText !== ''}>
     <summary>{t('feed.add.title')}</summary>
     <form onsubmit={submit} class="stack">
       <div class="field">
@@ -350,7 +412,7 @@
         {/if}
       </div>
     </form>
-    <details>
+    <details open={recipeText !== ''}>
       <summary>{t('feed.recipe.paste')}</summary>
       <form onsubmit={submitRecipe} class="stack">
         <div class="field">
@@ -386,10 +448,17 @@
                 <strong id={`source-title-${s.source.id}`}>{s.source.title}</strong>
                 <span class="hint">
                   {s.lastError ? t('feed.sources.error', { detail: s.lastError }) : s.lastOk ? t('feed.sources.ok', { when: when(s.lastOk) }) : t('feed.sources.never')}
+                  {#if s.source.connector === 'page-auto'}· {t('feed.page.read')}{/if}
+                  {#if readsWithBrowser(s.source)}· {t('feed.render.on')}{/if}
                 </span>
               </div>
               {#if confirmingSourceId !== s.source.id}
-                <button type="button" disabled={busy} aria-describedby={`source-title-${s.source.id}`} onclick={() => askToRemove(s.source.id)}>{t('feed.sources.remove')}</button>
+                <div class="row">
+                  {#if s.source.kind === 'page' && !inTauri}
+                    <button type="button" disabled={busy} aria-describedby={`source-title-${s.source.id}`} onclick={() => toggleReading(s.source)}>{readsWithBrowser(s.source) ? t('feed.render.disable') : t('feed.render.enable')}</button>
+                  {/if}
+                  <button type="button" disabled={busy} aria-describedby={`source-title-${s.source.id}`} onclick={() => askToRemove(s.source.id)}>{t('feed.sources.remove')}</button>
+                </div>
               {/if}
             </div>
             {#if confirmingSourceId === s.source.id}

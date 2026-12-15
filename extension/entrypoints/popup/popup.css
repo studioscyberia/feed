@@ -1,0 +1,7 @@
+/* La ventana de la extensión reutiliza el estilo de la app (src/app/app.css) en un ancho de ventana emergente. */
+body { width: 22rem; min-height: 8rem; padding: 0.9rem 1rem 1rem; font-size: 0.98rem; line-height: 1.5; }
+h1 { font-size: 1.25rem; margin-bottom: 0.6rem; }
+.entries { margin: 0 0 0.6rem; padding-left: 1.2rem; }
+.entries li { margin-bottom: 0.25rem; overflow-wrap: anywhere; }
+.entries time { display: block; color: var(--muted); font-size: 0.85rem; }
+.url { overflow-wrap: anywhere; font-size: 0.9rem; }

@@ -4,7 +4,7 @@
  */
 import { concatBytes } from '@noble/hashes/utils.js';
 import type {
-  CollectContext, Collector, CollectorBudget, Connector, IsoDateTime, NodeId, RunReport, SedimentItem, SourceNode, SourceState, Store, Stored, Transport, WriteOp,
+  CollectContext, Collector, CollectorBudget, Connector, IsoDateTime, NodeId, PageRenderer, RunReport, SedimentItem, SourceNode, SourceState, Store, Stored, Transport, WriteOp,
 } from '../contracts';
 import { SCHEMA_VERSION } from '../contracts';
 import { t } from '../app/i18n';
@@ -13,8 +13,10 @@ import { uuidOf } from '../core/ids';
 import { listPaths, putFile, readText } from '../stores/memory';
 import { planBackfill } from './backfill';
 import { FeedParseError } from './feed-common';
-import { feedXml, type FeedCollectResult } from './feed-xml';
-import { pageRecipe } from './recipe';
+import { type FeedCollectResult } from './feed-xml';
+import { feedOrPage, pageAuto } from './page-auto';
+import { pageRecipe, parseRecipe } from './recipe';
+import { renderedTransport } from './rendered-transport';
 import { RequestBudgetFailure, TransportFailure } from './transport';
 import { wpJson } from './wp-json';
 
@@ -80,6 +82,14 @@ export async function readSediment(store: Store): Promise<SedimentItem[]> {
   return out;
 }
 
+function safeOrigin(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return 'null';
+  }
+}
+
 export function newSource(id: NodeId, url: string, title: string | undefined, now: IsoDateTime): SourceNode {
   let host = url;
   try {
@@ -106,13 +116,37 @@ export function newSource(id: NodeId, url: string, title: string | undefined, no
   };
 }
 
+/** ¿Esta fuente se lee con el navegador de la persona (capa 6, ADR 0031)? Lo dice su primer transporte. */
+export const readsWithBrowser = (source: SourceNode): boolean => source.transports[0] === 'extension';
+
+/** Los transportes de una fuente según cómo se lea: con el navegador, el recolector queda para robots.txt y lo demás. */
+export const transportsFor = (browser: boolean): SourceNode['transports'] => (browser ? ['extension', 'collector'] : ['collector']);
+
+/** Lo que una página pintada con JavaScript debe mostrar antes de leerla: la entrada de su receta, si la tiene. */
+function readyWhen(source: SourceNode): string | undefined {
+  const text = source.params?.recipe;
+  if (typeof text !== 'string') return undefined;
+  try {
+    return parseRecipe(text).entrada;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Sin puente a una extensión (la app de escritorio, por ejemplo) una fuente que pide el navegador falla diciendo por qué. */
+const noRenderer: PageRenderer = {
+  async render(url) {
+    throw new TransportFailure({ code: 'unavailable', url, message: t('feed.render.error.no-bridge') });
+  },
+};
+
 /**
  * `clock` devuelve milisegundos y solo sirve para el tope de tiempo de la corrida (`budget.maxMs`);
  * se inyecta para probarlo sin esperar de verdad. No tiene que ver con `now`, que es la fecha que
  * se escribe en los archivos.
  */
-export function makeCollector(deps: { transport: Transport; connectors?: Connector[]; clock?: () => number }) {
-  const connectors = new Map((deps.connectors ?? [feedXml, wpJson, pageRecipe]).map((c) => [c.id, c]));
+export function makeCollector(deps: { transport: Transport; render?: PageRenderer; connectors?: Connector[]; clock?: () => number }) {
+  const connectors = new Map((deps.connectors ?? [feedOrPage, wpJson, pageRecipe, pageAuto]).map((c) => [c.id, c]));
   const clock = deps.clock ?? Date.now;
   return {
     async run(store: Store, opts: { now: IsoDateTime; budget: CollectorBudget; only?: NodeId[] }): Promise<FeedRunReport> {
@@ -120,14 +154,18 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
       const backfill: { entry: FeedSourceReport; items: SedimentItem[] }[] = [];
       let requests = 0;
       const startedAt = clock();
+      // Cada petición cuenta contra el tope de la corrida, también la lectura con el navegador.
+      const spend = (url: string) => {
+        if (requests >= opts.budget.maxRequests) {
+          throw new RequestBudgetFailure({ code: 'unavailable', url, message: t('feed.error.request-budget') });
+        }
+        requests += 1;
+      };
       const transport: Transport = {
         kind: deps.transport.kind,
         available: () => deps.transport.available(),
         async fetch(req) {
-          if (requests >= opts.budget.maxRequests) {
-            throw new RequestBudgetFailure({ code: 'unavailable', url: req.url, message: t('feed.error.request-budget') });
-          }
-          requests += 1;
+          spend(req.url);
           return deps.transport.fetch(req);
         },
       };
@@ -151,11 +189,17 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
           continue;
         }
         const prev = await readState(store, source.id);
-        const ctx: CollectContext = { transport, state: prev, now: opts.now, maxTextChars: MAX_TEXT_CHARS };
+        const browser = readsWithBrowser(source);
+        const waitFor = browser ? readyWhen(source) : undefined;
+        const sourceTransport = browser
+          ? renderedTransport(transport, deps.render ?? noRenderer, safeOrigin(source.url), { ...(waitFor ? { waitFor } : {}), onRender: spend })
+          : transport;
+        const ctx: CollectContext = { transport: sourceTransport, state: prev, now: opts.now, maxTextChars: MAX_TEXT_CHARS };
         try {
           const result = (await connector.collect(source, ctx)) as FeedCollectResult;
           const url = result.discoveredUrl ?? source.url;
           const nextConnector = result.discoveredConnector ?? source.connector;
+          const nextKind = result.discoveredKind ?? source.kind;
           const destinationChanged = url !== source.url || nextConnector !== source.connector;
           const retryAfter = result.wpContentRetryAfter;
           const previousRetry = source.params?.wpContentRetryAfter;
@@ -167,7 +211,7 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
                 const removed = await store.apply([{ op: 'delete', path: stored.path }]);
                 if (removed.failed) throw new Error(`${removed.failed.code}: ${removed.failed.message}`);
               }
-              report.sources.push({ source: source.id, transport: deps.transport.kind, newItems: 0, duplicateOf: duplicate.id });
+              report.sources.push({ source: source.id, transport: sourceTransport.kind, newItems: 0, duplicateOf: duplicate.id });
               continue;
             }
           }
@@ -192,6 +236,7 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
               ...source,
               url,
               connector: nextConnector,
+              kind: nextKind,
               updated: opts.now,
               ...(title ? { title } : {}),
               ...(title || retryChanged ? { params } : {}),
@@ -205,7 +250,7 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
           } else {
             for (const { path, data } of writes) await putFile(store, path, data);
           }
-          const entry = { source: source.id, transport: deps.transport.kind, newItems: fresh.length };
+          const entry = { source: source.id, transport: sourceTransport.kind, newItems: fresh.length };
           report.sources.push(entry);
           const seenItems = result.items.filter((i) => seen.has(i.key));
           if (seenItems.length) backfill.push({ entry, items: seenItems });
@@ -214,7 +259,7 @@ export function makeCollector(deps: { transport: Transport; connectors?: Connect
           if (!(e instanceof TransportFailure && e.preserveSourceState)) {
             await putFile(store, statePath(source.id), JSON.stringify({ ...prev, lastRun: opts.now, lastError: err }, null, 2));
           }
-          report.sources.push({ source: source.id, transport: deps.transport.kind, newItems: 0, error: err });
+          report.sources.push({ source: source.id, transport: sourceTransport.kind, newItems: 0, error: err });
         }
       }
       await applyBackfill(store, backfill, opts.now);

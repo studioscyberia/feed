@@ -60,6 +60,9 @@ export async function fetchHandler(req, res) {
   const etag = params.get('etag');
   const lastModified = params.get('lastModified');
   const maxBytes = Math.min(Number(params.get('maxBytes')) || MAX_BYTES, MAX_BYTES);
+  // Con `redirect=manual` la app decide qué hacer con una redirección (por ejemplo, comprobar robots.txt
+  // de cada destino): el recolector devuelve la primera respuesta y su `Location` sin seguirla.
+  const manual = params.get('redirect') === 'manual';
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), Math.min(Number(params.get('timeoutMs')) || TIMEOUT_MS, TIMEOUT_MS));
@@ -70,7 +73,7 @@ export async function fetchHandler(req, res) {
     for (let redirects = 0; ; redirects += 1) {
       upstream = await fetch(target, { headers, signal: ctrl.signal, redirect: 'manual' });
       const location = upstream.headers.get('location');
-      if (!REDIRECT_STATUSES.has(upstream.status) || !location) break;
+      if (manual || !REDIRECT_STATUSES.has(upstream.status) || !location) break;
       await upstream.body?.cancel().catch(() => undefined);
       if (redirects >= MAX_REDIRECTIONS) {
         return fail(res, 403, 'blocked', 'La fuente redirigió demasiadas veces.');
@@ -93,7 +96,10 @@ export async function fetchHandler(req, res) {
     const chunks = [];
     let total = 0;
     let tooLarge = false;
-    if (upstream.body) {
+    const redirected = manual && REDIRECT_STATUSES.has(upstream.status);
+    // Una redirección devuelta tal cual no lleva cuerpo que leer.
+    if (redirected) await upstream.body?.cancel().catch(() => undefined);
+    else if (upstream.body) {
       try {
         for await (const chunk of upstream.body) {
           total += chunk.length;
@@ -119,6 +125,8 @@ export async function fetchHandler(req, res) {
     const m = upstream.headers.get('last-modified');
     if (e) res.setHeader('x-rz-etag', encodeURIComponent(e));
     if (m) res.setHeader('x-rz-last-modified', encodeURIComponent(m));
+    const next = redirected ? upstream.headers.get('location') : null;
+    if (next) res.setHeader('x-rz-location', encodeURIComponent(next));
     res.end(Buffer.concat(chunks));
   } catch (err) {
     if (res.headersSent) return;
