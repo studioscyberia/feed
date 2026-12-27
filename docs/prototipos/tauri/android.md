@@ -41,7 +41,7 @@ Cuántos pasos tomó y dónde te atascaste es el dato más útil de esta ficha (
 
 En el teléfono, en este orden. Cada paso termina con «funcionó» o con lo que viste.
 
-1. Agregar una fuente por su dirección (un blog con feed RSS). Alternativa sin internet: «Probar con una fuente de ejemplo».
+1. Agregar una fuente por su dirección (un blog con feed RSS; suele terminar en `/feed`, `/rss` o `/atom.xml`). **No uses «Probar con una fuente de ejemplo»**: ese botón pide el archivo de ejemplo a la dirección de la propia app, que en Tauri termina en `.localhost`, y el guardián de direcciones (`allowFeedUrl` en `src/collector/url-policy.ts`) rechaza esos nombres. Es lo que se ve leyendo el código, no algo probado en el teléfono; si el botón funciona, anótalo, y si falla con «La app bloqueó esta dirección por seguridad», es lo esperado y se arregla después (por ejemplo, llevando el ejemplo dentro de la app en vez de pedirlo por red).
 2. Ver las entradas y, de una, **Retener** una.
 3. **Guardar maleta** (el archivo `.mundo`). Anotar dónde la dejó.
 4. **Cerrar la app del todo** (deslizarla fuera de las recientes) y volver a abrirla.
