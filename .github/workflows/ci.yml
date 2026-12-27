@@ -1,6 +1,6 @@
 # Comprobaciones del proyecto. Se ejecutan en cada pull request y a mano desde la pestaña Actions.
-# El escritorio de Windows solo se construye a mano (workflow_dispatch con «desktop» activado):
-# es lo más lento y no hace falta en cada cambio.
+# El escritorio de Windows y el APK de Android solo se construyen a mano (workflow_dispatch con
+# «desktop» o «android» activado): son lo más lento y no hacen falta en cada cambio.
 name: ci
 
 on:
@@ -9,6 +9,10 @@ on:
     inputs:
       desktop:
         description: 'Construir también el .exe de Windows y guardarlo como archivo descargable'
+        type: boolean
+        default: false
+      android:
+        description: 'Construir también el APK de depuración de Android (arm64) y guardarlo como archivo descargable'
         type: boolean
         default: false
 
@@ -67,4 +71,66 @@ jobs:
         with:
           name: feed-rizomatico-windows
           path: src-tauri/target/release/feed-rizomatico-prototipo.exe
+          if-no-files-found: error
+
+  # X18a (docs/plan/11-movil.md). El APK es de DEPURACIÓN: se firma con la llave de depuración y permite
+  # tráfico sin cifrar (build.gradle.kts). Sirve para probar en tu teléfono; no se reparte a otras personas.
+  # El runner trae el SDK y el NDK de Android; el resto (Java, Rust y su destino arm64) se prepara aquí.
+  android-apk:
+    name: APK de Android (depuración)
+    if: github.event_name == 'workflow_dispatch' && inputs.android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: pnpm install --frozen-lockfile
+      - name: Destino de Rust para teléfonos arm64
+        run: rustup target add aarch64-linux-android
+      - name: Aceptar las licencias del SDK de Android
+        # Gradle descarga solo las piezas del SDK que falten, pero solo si las licencias están aceptadas.
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      # Gradle y Cargo bajan cientos de paquetes. Lo ya descargado se guarda entre corridas: es más rápido y
+      # evita pedirle de nuevo todo a los repositorios (la primera corrida recibió un 429 «demasiadas peticiones»).
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('src-tauri/gen/android/**/*.gradle*', 'src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: cargo-android-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: cargo-android-
+      - name: Construir el APK
+        # Hasta tres intentos: un fallo de red de los repositorios de Gradle no es un fallo del código.
+        # Lo que el intento anterior alcanzó a bajar queda en la caché del siguiente.
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          for intento in 1 2 3; do
+            pnpm tauri android build --debug --apk --target aarch64 && exit 0
+            echo "::warning::Intento $intento de 3 fallido"
+            sleep 30
+          done
+          exit 1
+      - name: Tamaño del APK
+        run: find src-tauri/gen/android/app/build/outputs -name '*.apk' -exec ls -l {} +
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feed-rizomatico-android-debug
+          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error

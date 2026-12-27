@@ -20,6 +20,7 @@ Fuente de verdad del diseño. Sirve a la vez al usuario, a Fable (que planifica)
    - Un archivo por fase, con sus fichas de tarea.
    - `09-consolidacion.md`: las tareas añadidas y los cambios. Manda sobre los archivos de fase.
    - `10-territorio.md`: el plan del giro del territorio, con sus fichas y sus encargos de arranque. Manda sobre los archivos de fase y sobre `09-consolidacion.md`.
+   - `11-movil.md`: el plan de la app móvil (X18a a X18e), con su encargo de arranque. Ver `../movil.md`.
    - `estado.md` y `estado/`: dónde va el trabajo.
    - `acuerdos/`: cambios acordados entre tareas.
 10. `referencias/`: material de origen. Se consulta; no se obedece.
@@ -38,6 +39,7 @@ Durante la construcción aparecerán además `aprendizaje/` (una nota por cada p
 | Tomar una tarea | `plan/00-indice.md`, tu ficha, `plan/09-consolidacion.md` (por si la cambia), lo que la ficha cita, e `ingenieria.md` |
 | Cambiar un contrato o una dependencia | El ADR correspondiente y el protocolo de acuerdos de `plan/00-indice.md` |
 | Decidir algo | `principios.md` (las cuatro pruebas) y `decisiones.md` |
+| Pensar la app del teléfono (extensiones, navegador propio, tiendas) | `movil.md` |
 | Saber por qué algo es como es | `evaluacion.md` y el ADR correspondiente |
 
 ## Estados de una decisión
