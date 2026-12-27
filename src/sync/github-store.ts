@@ -177,6 +177,15 @@ export class GithubStore implements Store {
     return make('unsupported', `GitHub respondió ${s}${detail ? `: ${detail}` : ''}.`);
   }
 
+  /**
+   * Lo que hay que saber del repositorio antes de usarlo: si es privado y cuál es su rama por
+   * defecto. Falla con el mismo código que el resto si el permiso o el nombre no sirven.
+   */
+  async info(): Promise<{ private: boolean; defaultBranch: string }> {
+    const body = (await this.call('GET', '')).json() as { private?: unknown; default_branch?: unknown };
+    return { private: body.private === true, defaultBranch: typeof body.default_branch === 'string' ? body.default_branch : 'main' };
+  }
+
   // ───────────── Store ─────────────
 
   private async tree(treeish: string): Promise<Map<StorePath, { etag: Etag; size: number }>> {

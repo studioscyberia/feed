@@ -119,6 +119,7 @@
 
   $effect(() => {
     const store = app.session?.store;
+    void app.reloadKey; // una sincronización trajo cambios: se vuelve a leer
     if (store) untrack(() => { void load(store); });
   });
 

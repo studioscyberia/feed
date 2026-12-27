@@ -30,11 +30,15 @@ export class FakeGithub {
   private refs = new Map<string, string>();
   /** Una función que, si devuelve una respuesta, reemplaza a la de verdad (para probar fallos). */
   intercept?: (req: HttpRequest) => HttpResponse | undefined;
+  private readonly isPrivate: boolean;
+  private readonly defaultBranch: string;
 
   constructor(
     readonly token = 'github_pat_de_prueba',
-    opts: { empty?: boolean; branch?: string } = {},
+    opts: { empty?: boolean; branch?: string; private?: boolean } = {},
   ) {
+    this.isPrivate = opts.private ?? true;
+    this.defaultBranch = opts.branch ?? 'main';
     if (!opts.empty) {
       const tree = this.putTree(new Map());
       const sha = this.putCommit({ tree, parents: [], message: 'inicio' });
@@ -99,6 +103,7 @@ export class FakeGithub {
     const body = req.body ? (JSON.parse(req.body) as Record<string, any>) : {};
 
     let m: RegExpMatchArray | null;
+    if (path === '' && req.method === 'GET') return json(200, { private: this.isPrivate, default_branch: this.defaultBranch });
     if ((m = path.match(/^\/git\/ref\/heads\/(.+)$/)) && req.method === 'GET') {
       if (this.refs.size === 0) return json(409, { message: 'Git Repository is empty.' });
       const sha = this.refs.get(decodeURIComponent(m[1]!));

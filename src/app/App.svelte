@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { app, inTauri, type Estilo, type Textura, type Vidrio, type Vista } from './state.svelte';
   import Feed from './Feed.svelte';
+  import SyncPanel from './SyncPanel.svelte';
   import { t } from './i18n';
 
   onMount(() => {
@@ -79,13 +80,17 @@
   ]);
 
   let panelOpen = $state(false);
+  let syncOpen = $state(false);
+  // Un panel a la vez: abrir uno cierra el otro.
+  $effect(() => { if (syncOpen) untrack(() => (panelOpen = false)); });
+  $effect(() => { if (panelOpen) untrack(() => (syncOpen = false)); });
 </script>
 
 <svelte:head>
   <title>{t('app.name')}</title>
 </svelte:head>
 
-<svelte:window onkeydown={(event) => { if (event.key === 'Escape') panelOpen = false; }} />
+<svelte:window onkeydown={(event) => { if (event.key === 'Escape') panelOpen = syncOpen = false; }} />
 
 <div class="shell">
   {#if app.blocked}
@@ -113,6 +118,12 @@
         </p>
       {/if}
       <div class="tools">
+        {#if app.session}
+          <details class="piel" bind:open={syncOpen}>
+            <summary>{t('sync.panel')}</summary>
+            <div class="piel-panel rz-pane"><SyncPanel /></div>
+          </details>
+        {/if}
         <details class="piel" bind:open={panelOpen}>
           <summary>{t('skin.panel')}</summary>
           <div class="piel-panel rz-pane">

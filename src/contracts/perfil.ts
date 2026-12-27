@@ -115,6 +115,12 @@ export const LAYOUT = {
   /** Sobres recibidos que la persona aún no terminó de abrir (D88). */
   envelopes: 'envelopes/',
   plugins: 'plugins/',
+  /**
+   * Lo que este equipo recuerda de cada sincronización (la base, ADR 0034). Va fuera de `.rz/`
+   * porque `.rz/` no entra en la maleta y el guardado solo conserva la maleta: sin esto, cada vez
+   * que se abre la app la base se perdería. Es de cada equipo: no viaja a ningún espejo.
+   */
+  syncState: 'sync/',
   /** Estado local de cada equipo. Nunca se copia a un espejo ni entra en la maleta. */
   local: '.rz/',
 } as const;
@@ -175,7 +181,7 @@ export interface MirrorConfig {
   params: Record<string, string>;
 }
 
-/** Lo que había en ambos lados la última vez que se sincronizó. Vive en `.rz/sync/<espejo>.json`. */
+/** Lo que había en ambos lados la última vez que se sincronizó. Vive en `sync/<espejo>.json` (`LAYOUT.syncState`). */
 export type SyncBase = Record<StorePath, Etag | null>;
 
 export type SyncOp =

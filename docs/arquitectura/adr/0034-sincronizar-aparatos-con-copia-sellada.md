@@ -2,9 +2,9 @@
 
 - **Estado:** Propuesto (2026-12-27). La línea general la aceptó el usuario (D125); la forma concreta (D126) espera su revisión en el PR.
 - **Revisa en parte** el ADR 0008 (dónde queda la copia de un choque) y precisa los ADR 0001, 0006 y 0024.
-- **Decisiones:** D125, D126; apoya D18, D19, D59, D62, D95 y D98. Puntos C06 (dos aparatos que chocan a menudo) y X14.
-- **Contrato:** `Etag` admite también `git-blob:<sha1>`, y `LAYOUT.conflicts`, en `contratos/perfil.ts`. `PlanSync`, `SyncPlan`, `SyncOp`, `SyncBase` y `Store` no cambian.
-- **Código:** `src/sync/` (`plan.ts`, `lines.ts`, `run.ts`, `sealed-store.ts`, `github-store.ts`, `keys.ts`, `tauri-http.ts`).
+- **Decisiones:** D125, D126, D127; apoya D18, D19, D59, D62, D95 y D98. Puntos C06 (dos aparatos que chocan a menudo) y X14.
+- **Contrato:** `Etag` admite también `git-blob:<sha1>`, y `LAYOUT.conflicts` y `LAYOUT.syncState`, en `contratos/perfil.ts`. `PlanSync`, `SyncPlan`, `SyncOp`, `SyncBase` y `Store` no cambian.
+- **Código:** `src/sync/` (`plan.ts`, `lines.ts`, `run.ts`, `sealed-store.ts`, `github-store.ts`, `keys.ts`, `tauri-http.ts`, `profile-sync.ts`, `repo-address.ts`) y, en la app, `SyncPanel.svelte`.
 
 ## Contexto
 
@@ -77,6 +77,18 @@ Unir líneas es **conmutativa, idempotente y asociativa** (probado con datos al 
 
 `syncOnce` lista los dos lados, planifica, aplica **primero lo local y después el espejo** y devuelve la base nueva. Cada operación es idempotente, así que si algo se corta se termina en la siguiente corrida. Si alguien escribió mientras tanto (el otro aparato en el espejo, o la persona aquí), el almacén devuelve `conflict` y se vuelve a empezar desde las listas, hasta tres veces. Si el espejo falla (sin red, sin permiso) devuelve el error y deja la base como estaba. Si los dos lados tienen `profile.json` con distinto `id`, se niega a mezclar dos perfiles distintos (`ProfileMismatchError`); el aparato nuevo debe abrir primero el perfil del espejo.
 
+### Activarla en la app (D127)
+
+`profile-sync.ts` junta las piezas en tres gestos, y `SyncPanel.svelte` (el panel «Sincronizar» de la cabecera) los pone delante de la persona. Solo existe en Tauri (escritorio y Android): en el navegador el panel lo dice y no hace nada.
+
+- **Primer aparato (`connectFirst`).** Se escribe el repositorio, el permiso y una frase nueva (dos veces). Antes de crear nada se comprueba que el permiso llega, que el repositorio **es privado** y que tiene un primer commit; si es público se rechaza, porque la copia lleva la semilla cerrada con la frase y en un repositorio público cualquiera podría descargarla y probar frases sin límite. Si no había llave, se crea (las 24 palabras se entregan a la pantalla en cuanto existen, antes de tocar la red, para que un corte no las pierda), se guarda `keyring.json`, se prepara el repositorio (`rz-sync.json`), se guarda el permiso como secreto `store:github` del llavero, se añade el espejo a `profile.json` y se hace la primera sincronización. Un repositorio que ya guarda una copia no se pisa: si no hay llave se pide conectar como aparato nuevo, y si la semilla es otra se rechaza (`ForeignCopyError`).
+- **Aparato nuevo (`connectJoin`).** Repositorio, permiso y la frase del primer aparato. Se abre la copia con la frase, el perfil de este aparato **adopta el `profile.json` de la copia** (mismo identificador y ajustes) y se sincroniza con base vacía: lo que difiere se une y nada se da por borrado. La receta de fábrica de un aparato sin uso se quita para que no quede junto a la de la copia; si la persona ya usó este aparato, no se borra nada y las dos recetas conviven. Si este aparato ya tiene una llave propia se niega (`has-own-key`): mezclar dos semillas no tiene sentido. Después de bajar, se abre la llave con la misma frase y se guarda el permiso de este aparato.
+- **Sincronizar (`syncNow`).** Pide la llave abierta. La frase se pide **una vez cada vez que se abre la app**: el permiso vive dentro del llavero y solo se abre con ella. Por eso no hay sincronización automática al abrir: sin la frase no hay permiso, y guardar la frase o el permiso sin cifrar en el equipo (o en el llavero del sistema) es otra decisión.
+- **La base sale de `.rz/`.** El contrato la ubicaba en `.rz/sync/<espejo>.json`, pero `.rz/` no entra en la maleta y el guardado automático solo conserva la maleta: al reabrir la app la base se habría perdido y cada diferencia se habría tratado como un choque. Ahora vive en `sync/<espejo>.json` (`LAYOUT.syncState`), dentro del perfil, fuera de `DEVICE_SYNC_SCOPE` (es de cada aparato y no viaja). Un archivo dañado equivale a no tener base: se vuelve a planificar sin perder nada.
+- **Los secretos se guardan.** `makeSigner` ya llamaba a un `onChange` que `ProfileSession.unlock` no conectaba, así que `setSecret` no persistía. Ahora la sesión guarda la frase solo en memoria mientras la llave está abierta (`lock` y `close` la sueltan), vuelve a cerrar `sealedSecrets` y reescribe `keyring.json`. `keyring` y `manifest` de la sesión dejan de ser de solo lectura (`attachKeyring`, `updateManifest`, `reload`).
+- **`keyring.json` viaja** (está en `DEVICE_SYNC_SCOPE`, dentro de la copia sellada), así que el permiso de GitHub viaja cifrado con la frase a los demás aparatos. Si cada aparato usa un permiso distinto y los dos lo cambian, `keyring.json` choca y queda la versión del otro en `conflicts/`: no se pierde nada, pero es ruido. Usar el mismo permiso en los dos lo evita.
+- **Dirección del repositorio.** `parseRepoAddress` acepta `dueño/repositorio` y la dirección web; es una pieza para que la reescriba la persona (pendiente 30).
+
 ### El almacén de GitHub
 
 `GithubStore` habla con la API de Git de GitHub (referencias, commits, árboles y objetos) y nada más. Cada lote es **un solo commit**; la rama se actualiza sin `force`, así que si otro aparato empujó antes, GitHub lo rechaza y no se pisa nada. Los archivos de texto de hasta 1 MB viajan dentro de la petición que crea el árbol, y el resto como objetos aparte: unas pocas peticiones por sincronización, no una por archivo (según la documentación de GitHub limita las que crean contenido a unas 80 por minuto y 500 por hora; dato de memoria, sin verificar hoy). La huella de un archivo es el hash de objeto de Git (`git-blob:`), que GitHub entrega sin descargar nada. El cliente HTTP es el nativo de Tauri (el mismo plugin del recolector): funciona igual en escritorio y en Android, sin CORS.
@@ -103,6 +115,9 @@ Unir líneas es **conmutativa, idempotente y asociativa** (probado con datos al 
 
 - Si el sedimento debe viajar en una rama aparte que se reinicia (ADR 0002), o no viajar, según lo que pese un perfil real. Se mide antes de decidir.
 - La pantalla para resolver choques, y el aviso cuando los hay.
-- Activar la sincronización dentro de la app: crear el llavero del feed, pedir la frase y el permiso, elegir el repositorio, y el botón «Sincronizar». Falta también guardar los secretos del llavero (`setSecret` hoy no persiste) y la hoja de rescate.
+- La hoja de rescate (M0-I3): las 24 palabras se muestran una vez al activar, pero todavía no hay una hoja para imprimir ni una forma de volver a verlas.
+- Probar la pantalla en un teléfono real y contra GitHub de verdad: lo construido se probó con un GitHub de mentira y con la pantalla compilada, no usándola.
+- Sincronizar sin escribir la frase cada vez que se abre la app (requiere guardar algo en el equipo: otra decisión).
+- Cambiar la frase y desconectar la copia de GitHub borrando lo que hay allí: hoy «Desconectar» solo quita la conexión de este aparato.
 - Sincronizar desde el navegador (hoy no).
-- Un único espejo por perfil: varios espejos a la vez necesitan una base por espejo (ya prevista: `.rz/sync/<espejo>.json`).
+- Un único espejo por perfil: varios espejos a la vez necesitan una base por espejo (ya prevista: `sync/<espejo>.json`).

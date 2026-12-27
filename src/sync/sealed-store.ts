@@ -29,7 +29,7 @@ import { Decrypter, Encrypter, armor } from 'age-encryption';
 import type { Etag, Keyring, Passphrase, SealedBox, Store, StoreCapabilities, StoreEntry, StoreError, StorePath, WriteOp } from '../contracts';
 import { sha256Of } from '../core/canonical';
 import { open as openBox } from '../identity/keyring';
-import { StoreFailure } from './errors';
+import { ForeignCopyError, StoreFailure } from './errors';
 import { deriveSyncKeys, type SyncKeys } from './keys';
 
 const BOOTSTRAP = 'rz-sync.json';
@@ -231,7 +231,7 @@ export async function createSealedMirror(inner: Store, keyring: Keyring, passphr
   const store = new SealedStore(inner, keys);
   if (existing) {
     const theirs = await openBox(existing.sealedSeed, passphrase).catch(() => null);
-    if (!theirs || hex(theirs) !== hex(seed)) throw new StoreFailure({ code: 'denied', message: 'Este repositorio ya guarda la copia de otro perfil.' });
+    if (!theirs || hex(theirs) !== hex(seed)) throw new ForeignCopyError();
     return store;
   }
   const boot: Bootstrap = { format: 'rz-sync', version: SCHEMA, sealedSeed: keyring.sealedSeed };

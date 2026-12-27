@@ -11,3 +11,11 @@ export class StoreFailure extends Error {
     this.name = 'StoreFailure';
   }
 }
+
+/** El repositorio ya guarda la copia de otro perfil (otra semilla): no se mezclan dos perfiles en uno. */
+export class ForeignCopyError extends StoreFailure {
+  constructor() {
+    super({ code: 'denied', message: 'Este repositorio ya guarda la copia de otro perfil.' });
+    this.name = 'ForeignCopyError';
+  }
+}

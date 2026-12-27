@@ -33,4 +33,4 @@ Un ADR no se edita cuando la decisión cambia: se escribe uno nuevo que lo reemp
 | 0025 | Superficies e intenciones | D90 |
 | 0026 | Seguridad como método | D94, D96 |
 | 0027 | El territorio se trae hecho (extiende 0011 y 0022) | D102, D103, D104, D105 |
-| 0034 | Sincronizar los aparatos con una copia sellada en GitHub (revisa en parte 0008) | D125, D126 |
+| 0034 | Sincronizar los aparatos con una copia sellada en GitHub (revisa en parte 0008) | D125, D126, D127 |
