@@ -36,6 +36,8 @@ class AppState {
   session = $state.raw<ProfileSession | null>(null);
   /** Sube tras cada cambio para que las pantallas vuelvan a leer. */
   tick = $state(0);
+  /** Sube cuando el perfil cambió por debajo del feed (una sincronización trajo cosas) y hay que volver a leerlo. */
+  reloadKey = $state(0);
   view = $state<View>('feed');
   feedMode = $state<FeedMode>('list');
   /** Las 24 palabras, solo justo después de crear el perfil. */
@@ -75,6 +77,12 @@ class AppState {
 
   bump(): void {
     this.tick += 1;
+  }
+
+  /** El perfil cambió por una sincronización: el feed vuelve a leer sus fuentes y entradas. */
+  reloadFeed(): void {
+    this.reloadKey += 1;
+    this.bump();
   }
 
   say(message: string): void {

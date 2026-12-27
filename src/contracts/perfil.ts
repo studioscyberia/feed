@@ -16,8 +16,12 @@ import type { Did, IsoDateTime, NodeBase, Proof, SchemaVersion, Sha256 } from '.
 /** Ruta relativa dentro del perfil, con `/` y sin `..`. */
 export type StorePath = string;
 
-/** Huella de una versión de un archivo. En todos los adaptadores es el hash del contenido. */
-export type Etag = Sha256;
+/**
+ * Huella de una versión de un archivo: siempre una función del contenido. Casi todos los
+ * adaptadores usan el SHA-256; el de GitHub solo conoce el hash de objeto de Git, y lo marca
+ * (`git-blob:`) para que nadie lo compare con un SHA-256 (ADR 0028).
+ */
+export type Etag = Sha256 | `git-blob:${string}`;
 
 export interface StoreEntry {
   path: StorePath;
@@ -106,9 +110,17 @@ export const LAYOUT = {
   worldTemplates: 'world/templates/',
   worldManifest: 'world/world.json',
   suggestions: 'suggestions/',
+  /** Versiones que chocaron al sincronizar dos aparatos: cada una con su ruta original dentro (ADR 0028). */
+  conflicts: 'conflicts/',
   /** Sobres recibidos que la persona aún no terminó de abrir (D88). */
   envelopes: 'envelopes/',
   plugins: 'plugins/',
+  /**
+   * Lo que este equipo recuerda de cada sincronización (la base, ADR 0034). Va fuera de `.rz/`
+   * porque `.rz/` no entra en la maleta y el guardado solo conserva la maleta: sin esto, cada vez
+   * que se abre la app la base se perdería. Es de cada equipo: no viaja a ningún espejo.
+   */
+  syncState: 'sync/',
   /** Estado local de cada equipo. Nunca se copia a un espejo ni entra en la maleta. */
   local: '.rz/',
 } as const;
@@ -169,7 +181,7 @@ export interface MirrorConfig {
   params: Record<string, string>;
 }
 
-/** Lo que había en ambos lados la última vez que se sincronizó. Vive en `.rz/sync/<espejo>.json`. */
+/** Lo que había en ambos lados la última vez que se sincronizó. Vive en `sync/<espejo>.json` (`LAYOUT.syncState`). */
 export type SyncBase = Record<StorePath, Etag | null>;
 
 export type SyncOp =

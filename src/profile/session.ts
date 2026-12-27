@@ -12,10 +12,11 @@ import { sha256Of, canonicalBytes } from '../core/canonical';
 import { newNodeId } from '../core/ids';
 import { starterRecipe } from '../feed/fold';
 import { codec, storedFrom } from '../core/codec';
-import { createKeyring, unlock as unlockKeyring, WrongPassphraseError } from '../identity/keyring';
+import { createKeyring, DEFAULT_WORK_FACTOR, open as openBox, seal, unlock as unlockKeyring, WrongPassphraseError } from '../identity/keyring';
 import { seedToWords } from '../identity/keys';
 import { MemoryStore, putFile, readText } from '../stores/memory';
 import { packBundle, unpackBundle, BUNDLE_EXTENSION } from '../stores/bundle';
+import { deriveSyncKeys, type SyncKeys } from '../sync/keys';
 import { deriveTokens } from '../world/tokens';
 
 export const APP = { app: 'feed-rizomatico', version: '0.0.1' } as const;
@@ -24,18 +25,39 @@ const defaultDecay = (): ProfileManifest['decay'] => ({ sedimentDays: 30, territ
 export class ProfileSession {
   private savedVersion: number;
   private _signer: Signer | null;
+  private _manifest: ProfileManifest;
+  private _keyring: Keyring | null;
+  /**
+   * La frase, solo en memoria y solo mientras la llave está abierta. Hace falta para volver a
+   * cerrar el llavero cuando cambia un secreto (el token de GitHub) sin pedirla otra vez, y para
+   * derivar las llaves de la copia sellada. `lock` y `close` la sueltan. Nunca sale de esta clase.
+   */
+  private passphrase: Passphrase | null = null;
+  private syncKeysCache: SyncKeys | null = null;
+  /** Solo para pruebas: baja el costo de derivar la llave al volver a cerrar el llavero. */
+  workFactor = DEFAULT_WORK_FACTOR;
 
   constructor(
     readonly store: MemoryStore,
-    readonly manifest: ProfileManifest,
-    readonly keyring: Keyring | null,
+    manifest: ProfileManifest,
+    keyring: Keyring | null,
     readonly device: DeviceTrust,
     signer: Signer | null,
     private readonly clock: () => string,
   ) {
+    this._manifest = manifest;
+    this._keyring = keyring;
     this._signer = signer;
     // Quien construye decide si lo que hay ya está guardado (`markSaved`); por defecto, no.
     this.savedVersion = 0;
+  }
+
+  get manifest(): ProfileManifest {
+    return this._manifest;
+  }
+
+  get keyring(): Keyring | null {
+    return this._keyring;
   }
 
   get signer(): Signer | null {
@@ -43,13 +65,89 @@ export class ProfileSession {
   }
 
   async unlock(passphrase: Passphrase): Promise<Signer> {
-    if (!this.keyring) throw new Error('Este perfil no trae llavero.');
-    this._signer = await unlockKeyring(this.keyring, passphrase, this.clock);
+    if (!this._keyring) throw new Error('Este perfil no trae llavero.');
+    this._signer = await unlockKeyring(this._keyring, passphrase, this.clock, (next, secrets) => this.persistKeyring(next, secrets));
+    this.passphrase = passphrase;
     return this._signer;
   }
 
   lock(): void {
     this._signer = null;
+    this.passphrase = null;
+    this.syncKeysCache = null;
+  }
+
+  /**
+   * Da a este perfil un llavero que no tenía (la persona activa la sincronización y crea su frase).
+   * Lo guarda como `keyring.json` y abre la llave con la misma frase.
+   */
+  async attachKeyring(keyring: Keyring, passphrase: Passphrase): Promise<Signer> {
+    if (this._keyring) throw new Error('Este perfil ya tiene llavero.');
+    await this.writeFile(LAYOUT.keyring, keyring);
+    this._keyring = keyring;
+    return this.unlock(passphrase);
+  }
+
+  /** Cambia el manifiesto (`profile.json`) y lo guarda. */
+  async updateManifest(change: (current: ProfileManifest) => ProfileManifest): Promise<ProfileManifest> {
+    const next = change(this._manifest);
+    await this.writeFile(LAYOUT.manifest, next);
+    this._manifest = next;
+    return next;
+  }
+
+  /**
+   * Vuelve a leer `profile.json` y `keyring.json` del almacén, después de que una sincronización
+   * los cambió desde el otro aparato. Si el llavero cambió y la llave estaba abierta, se vuelve a abrir.
+   */
+  async reload(): Promise<void> {
+    const raw = await readText(this.store, LAYOUT.manifest);
+    if (!raw) throw new OpenError('no-profile', 'El perfil ya no tiene profile.json.');
+    const manifest = JSON.parse(raw) as ProfileManifest;
+    if (typeof manifest.schema !== 'number' || manifest.schema > SCHEMA_VERSION) {
+      throw new OpenError('unknown-schema', 'Este perfil viene de una versión más nueva de la app. No se abre para no dañarlo.');
+    }
+    this._manifest = manifest;
+    const kr = await readText(this.store, LAYOUT.keyring);
+    const keyring = kr ? (JSON.parse(kr) as Keyring) : null;
+    const changed = JSON.stringify(keyring) !== JSON.stringify(this._keyring);
+    this._keyring = keyring;
+    if (changed && this._signer) {
+      const passphrase = this.passphrase;
+      this.lock();
+      if (keyring && passphrase) await this.unlock(passphrase);
+    }
+  }
+
+  /**
+   * Las llaves de la copia sellada, derivadas de la semilla. Piden la llave abierta: sin frase no
+   * hay semilla. Se calculan una vez por sesión (abrir la semilla cuesta casi medio segundo).
+   */
+  async syncKeys(): Promise<SyncKeys> {
+    if (this.syncKeysCache) return this.syncKeysCache;
+    if (!this._keyring || !this.passphrase) throw new Error('Para sincronizar hay que abrir la llave con la frase.');
+    this.syncKeysCache = await deriveSyncKeys(await openBox(this._keyring.sealedSeed, this.passphrase));
+    return this.syncKeysCache;
+  }
+
+  /** Para crear la copia sellada la primera vez: necesita la frase una vez más y no la devuelve a nadie. */
+  async withPassphrase<T>(use: (passphrase: Passphrase) => Promise<T>): Promise<T> {
+    if (!this.passphrase) throw new Error('Para sincronizar hay que abrir la llave con la frase.');
+    return use(this.passphrase);
+  }
+
+  /** Cuando cambia un secreto o una faceta, el llavero se vuelve a cerrar con la frase y se guarda. */
+  private async persistKeyring(next: Keyring, secrets: Record<string, string>): Promise<void> {
+    if (!this.passphrase) throw new Error('Para guardar un secreto hay que abrir la llave con la frase.');
+    const sealedSecrets = await seal(new TextEncoder().encode(JSON.stringify(secrets)), this.passphrase, this.workFactor);
+    const keyring: Keyring = { ...next, sealedSecrets };
+    await this.writeFile(LAYOUT.keyring, keyring);
+    this._keyring = keyring;
+  }
+
+  private async writeFile(path: string, value: unknown): Promise<void> {
+    const r = await this.store.apply([{ op: 'put', path, data: json(value) }]);
+    if (r.failed) throw new Error(`No se pudo guardar ${path}: ${r.failed.message}`);
   }
 
   /** El indicador de resguardo (D59): siempre visible. M0 solo tiene una copia de trabajo y la maleta. */

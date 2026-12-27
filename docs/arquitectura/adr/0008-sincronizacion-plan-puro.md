@@ -1,6 +1,7 @@
 # ADR 0008: Sincronización como plan puro que nunca pierde una versión
 
 - **Estado:** Aceptado (2026-11-11)
+- **Revisado en parte por el ADR 0034:** la copia de un choque va en `conflicts/<aparato>-<huella>/<ruta original>`, no junto al original con un sufijo. Lo demás sigue vigente.
 - **Decisiones:** D59, D62. Premortem, causa 3.
 - **Contrato:** `PlanSync`, `SyncPlan`, `SyncOp`, `SyncBase`, `BackupStatus` en `contratos/perfil.ts`
 
